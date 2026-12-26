@@ -81,4 +81,4 @@ var row = new DataRow.DataRowBuilder(schema.Payload.Fields.ToArray(), handlers)
     .Build();
 ```
 
-Use `ReadyForQuery.Idle.Build().GetBytes()` when the server is ready for another query. See [message ownership and type registration](docs/design.md) for more details.
+For messages with fixed or required fields, use direct factories such as `Sync.Create()`, `Query.Create("SELECT 1")`, and `ReadyForQuery.Create('I')`. Each call creates an independent message. Existing builders such as `ReadyForQuery.Idle.Build()` remain supported. Use fluent builders for optional or repeated fields on Bind, Startup, and RowDescription. See [message ownership and type registration](docs/design.md) for more details.

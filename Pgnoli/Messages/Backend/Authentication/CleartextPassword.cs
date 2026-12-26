@@ -25,6 +25,9 @@ namespace Pgnoli.Messages.Backend.Authentication
                 throw new ArgumentException(nameof(buffer));
         }
 
+        public static CleartextPassword Create()
+            => MessageSerializer.Build(new CleartextPassword());
+
         public static CleartextPasswordBuilder Message => new();
 
         public class CleartextPasswordBuilder : IMessageBuilder<CleartextPassword>
@@ -32,12 +35,7 @@ namespace Pgnoli.Messages.Backend.Authentication
             internal CleartextPasswordBuilder()
             { }
 
-            public CleartextPassword Build()
-            {
-                var msg = new CleartextPassword();
-                msg.Write();
-                return msg;
-            }
+            public CleartextPassword Build() => Create();
         }
     }
 }

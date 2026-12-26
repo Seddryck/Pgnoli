@@ -43,10 +43,11 @@ namespace Pgnoli.Testing.Messages.Backend.Query
         }
 
         [Test]
-        public void Roundtrip_InsertNoRowCount_Success()
+        public void Roundtrip_InsertZeroRows_Success()
         {
             var msg = CommandComplete.Insert.Build();
             Assert.That(msg.Payload.RowCount, Is.EqualTo(0));
+            Assert.That(msg.Payload.Label, Is.EqualTo("INSERT 0 0"));
 
             var bytes = msg.GetBytes();
             Assert.That(bytes, Is.Not.Null);
@@ -60,6 +61,28 @@ namespace Pgnoli.Testing.Messages.Backend.Query
                 Assert.That(msg.Payload.Tag, Is.EqualTo(roundtrip.Payload.Tag));
                 Assert.That(msg.Payload.RowCount, Is.EqualTo(roundtrip.Payload.RowCount));
             });
+        }
+
+        [Test]
+        public void InsertUsesOidAndRowCount()
+        {
+            var bytes = Convert.FromHexString("430000000F494E534552542030203100");
+            var message = CommandComplete.Create("INSERT", 1);
+            Assert.That(message.GetBytes(), Is.EqualTo(bytes));
+
+            var decoded = new CommandComplete(bytes);
+            Assert.That(decoded.Read(), Is.EqualTo(bytes.Length));
+            Assert.That(decoded.Payload.Tag, Is.EqualTo("INSERT"));
+            Assert.That(decoded.Payload.RowCount, Is.EqualTo(1));
+        }
+
+        [Test]
+        public void ReadsLegacyTwoTokenInsert()
+        {
+            var message = new CommandComplete(Convert.FromHexString("430000000D494E53455254203100"));
+            message.Read();
+            Assert.That(message.Payload.RowCount, Is.EqualTo(1));
+            Assert.That(message.Payload.Label, Is.EqualTo("INSERT 0 1"));
         }
 
         [Test]

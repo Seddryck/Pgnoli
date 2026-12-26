@@ -19,6 +19,9 @@ namespace Pgnoli.Messages.Frontend.Query
         protected internal override void WritePayload(Buffer buffer) { }
         protected internal override void ReadPayload(Buffer buffer) { }
 
+        public static Sync Create()
+            => MessageSerializer.Build(new Sync());
+
         public static SyncBuilder Message => new();
 
         public class SyncBuilder : IMessageBuilder<Sync>
@@ -26,12 +29,7 @@ namespace Pgnoli.Messages.Frontend.Query
             internal SyncBuilder()
             { }
 
-            public Sync Build()
-            {
-                var msg = new Sync();
-                msg.Write();
-                return msg;
-            }
+            public Sync Build() => Create();
         }
     }
 }

@@ -36,6 +36,9 @@ namespace Pgnoli.Messages.Frontend.Query
             Payload = new ClosePayload(portalType, name);
         }
 
+        public static Close Create(PortalType portalType, string name)
+            => MessageSerializer.Build(new Close(new ClosePayload(portalType, name)));
+
         public static CloseBuilder PreparedStatement(string name) => new(PortalType.PreparedStatement, name);
         public static CloseBuilder UnnamedPreparedStatement => new(PortalType.PreparedStatement, string.Empty);
         public static CloseBuilder Portal(string name) => new(PortalType.Portal, name);
@@ -53,12 +56,7 @@ namespace Pgnoli.Messages.Frontend.Query
                 Payload = Payload with { PortalType=value, Name = name };
             }
 
-            public Close Build()
-            {
-                var msg = new Close(Payload);
-                msg.Write();
-                return msg;
-            }
+            public Close Build() => Create(Payload.PortalType, Payload.Name);
         }
     }
 

@@ -19,6 +19,9 @@ namespace Pgnoli.Messages.Backend.Query
         protected internal override void WritePayload(Buffer buffer) { }
         protected internal override void ReadPayload(Buffer buffer) { }
 
+        public static ParseComplete Create()
+            => MessageSerializer.Build(new ParseComplete());
+
         public static ParseCompleteBuilder Message => new();
 
         public class ParseCompleteBuilder : IMessageBuilder<ParseComplete>
@@ -26,12 +29,7 @@ namespace Pgnoli.Messages.Backend.Query
             internal ParseCompleteBuilder()
             { }
 
-            public ParseComplete Build()
-            {
-                var msg = new ParseComplete();
-                msg.Write();
-                return msg;
-            }
+            public ParseComplete Build() => Create();
         }
     }
 }

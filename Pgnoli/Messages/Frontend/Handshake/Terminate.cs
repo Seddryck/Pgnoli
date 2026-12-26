@@ -20,6 +20,9 @@ namespace Pgnoli.Messages.Frontend.Handshake
         protected internal override void WritePayload(Buffer buffer) { }
         protected internal override void ReadPayload(Buffer buffer) { }
 
+        public static Terminate Create()
+            => MessageSerializer.Build(new Terminate());
+
         public static TerminateBuilder Message => new();
         
         public class TerminateBuilder : IMessageBuilder<Terminate>
@@ -27,12 +30,7 @@ namespace Pgnoli.Messages.Frontend.Handshake
             internal TerminateBuilder()
             { }
 
-            public Terminate Build()
-            {
-                var msg = new Terminate();
-                msg.Write();
-                return msg;
-            }
+            public Terminate Build() => Create();
         }
     }
 }

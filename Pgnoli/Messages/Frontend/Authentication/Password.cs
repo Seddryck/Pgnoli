@@ -28,6 +28,9 @@ namespace Pgnoli.Messages.Frontend.Authentication
             Payload = new PasswordPayload(buffer.ReadStringUntilNullTerminator());
         }
 
+        public static Password Create(string password)
+            => MessageSerializer.Build(new Password(new PasswordPayload(password)));
+
         public static PasswordBuilder Message(string password) => new(password);
 
         public record struct PasswordPayload(string Value) { }
@@ -41,12 +44,7 @@ namespace Pgnoli.Messages.Frontend.Authentication
                 Payload = Payload with { Value = value };
             }
 
-            public Password Build()
-            {
-                var msg = new Password(Payload);
-                msg.Write();
-                return msg;
-            }
+            public Password Build() => Create(Payload.Value);
         }
     }
 }

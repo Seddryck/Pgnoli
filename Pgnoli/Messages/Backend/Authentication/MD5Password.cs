@@ -31,6 +31,9 @@ namespace Pgnoli.Messages.Backend.Authentication
             Payload = new MD5PasswordPayload(buffer.ReadBytes(4));
         }
 
+        public static MD5Password Create(byte[] salt)
+            => MessageSerializer.Build(new MD5Password(new MD5PasswordPayload(salt)));
+
         public static MD5PasswordBuilder Message(byte[] salt) => new(salt);
 
         public readonly record struct MD5PasswordPayload
@@ -51,12 +54,7 @@ namespace Pgnoli.Messages.Backend.Authentication
                 Payload = new MD5PasswordPayload(salt);
             }
 
-            public MD5Password Build()
-            {
-                var msg = new MD5Password(Payload);
-                msg.Write();
-                return msg;
-            }
+            public MD5Password Build() => Create(Payload.Salt);
         }
     }
 }

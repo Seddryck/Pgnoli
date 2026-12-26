@@ -36,6 +36,9 @@ namespace Pgnoli.Messages.Frontend.Query
             Payload = new ExecutePayload(name, maxRowCount);
         }
 
+        public static Execute Create(string name, int maxRowCount)
+            => MessageSerializer.Build(new Execute(new ExecutePayload(name, maxRowCount)));
+
         public static ExecuteBuilder Portal(string name, int maxRowCount) => new(name, maxRowCount);
         public static ExecuteBuilder UnnamedPortal(int maxRowCount) => new(string.Empty, maxRowCount);
 
@@ -51,12 +54,7 @@ namespace Pgnoli.Messages.Frontend.Query
                 Payload = new ExecutePayload(name, value);
             }
 
-            public Execute Build()
-            {
-                var msg = new Execute(Payload);
-                msg.Write();
-                return msg;
-            }
+            public Execute Build() => Create(Payload.Name, Payload.MaxRowCount);
         }
     }
 }

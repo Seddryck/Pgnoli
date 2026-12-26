@@ -40,3 +40,7 @@ FrontendParser.TryParse accepts a ReadOnlySpan<byte>. On success, advance by the
 In a server receive loop, set a per-connection limit for pending bytes and a deadline for completing each frame. After every successful parse, discard the consumed prefix and process any buffered remainder. If parsing needs more data, read only within the remaining budget and deadline. Close the connection when either limit is reached or a complete frame is malformed. Retrying unchanged bytes cannot recover from malformed input.
 
 Run `dotnet test Pgnoli.ConsumerTests --filter FullyQualifiedName~BatchAllocationsGrowLinearly --logger "console;verbosity=detailed"` to measure cumulative thread allocations for increasing batch sizes. The measurement excludes input construction.
+
+## Construction conventions
+
+Use Create for messages whose fields can all be supplied in one call. Each call returns a fresh snapshot. No shared singleton state is exposed. Use a fluent builder for optional or repeated configuration such as parameters, fields and startup options. Existing builder entry points remain available with no removal scheduled.

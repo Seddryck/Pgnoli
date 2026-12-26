@@ -35,6 +35,9 @@ namespace Pgnoli.Messages.Backend.Handshake
             };
         }
 
+        public static ParameterStatus Create(string key, string value)
+            => MessageSerializer.Build(new ParameterStatus(new ParameterStatusPayload(key, value)));
+
         public static ParameterStatusBuilder ServerVersion(string version) => new("server_version", version);
         public static ParameterStatusBuilder ClientEncoding(string client_encoding) => new("client_encoding", client_encoding);
         public static ParameterStatusBuilder ServerEncoding(string client_encoding) => new("server_encoding", client_encoding);
@@ -55,12 +58,7 @@ namespace Pgnoli.Messages.Backend.Handshake
 
            
 
-            public ParameterStatus Build()
-            {
-                var msg = new ParameterStatus(Payload);
-                msg.Write();
-                return msg;
-            }
+            public ParameterStatus Build() => Create(Payload.Key, Payload.Value);
         }
     }
 }

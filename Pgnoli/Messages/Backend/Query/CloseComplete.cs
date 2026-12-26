@@ -19,6 +19,9 @@ namespace Pgnoli.Messages.Backend.Query
         protected internal override void WritePayload(Buffer buffer) { }
         protected internal override void ReadPayload(Buffer buffer) { }
 
+        public static CloseComplete Create()
+            => MessageSerializer.Build(new CloseComplete());
+
         public static CloseCompleteBuilder Message => new();
 
         public class CloseCompleteBuilder : IMessageBuilder<CloseComplete>
@@ -26,12 +29,7 @@ namespace Pgnoli.Messages.Backend.Query
             internal CloseCompleteBuilder()
             { }
 
-            public CloseComplete Build()
-            {
-                var msg = new CloseComplete();
-                msg.Write();
-                return msg;
-            }
+            public CloseComplete Build() => Create();
         }
     }
 }

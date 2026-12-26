@@ -19,16 +19,14 @@ namespace Pgnoli.Messages.Backend.Query
         protected internal override void WritePayload(Buffer buffer) { }
         protected internal override void ReadPayload(Buffer buffer) { }
 
+        public static BindComplete Create()
+            => MessageSerializer.Build(new BindComplete());
+
         public static BindCompleteBuilder Message => new();
 
         public class BindCompleteBuilder : IMessageBuilder<BindComplete>
         {
-            public BindComplete Build()
-            {
-                var msg = new BindComplete();
-                msg.Write();
-                return msg;
-            }
+            public BindComplete Build() => Create();
         }
     }
 }

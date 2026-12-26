@@ -23,6 +23,9 @@ namespace Pgnoli.Messages.Frontend.Query
         protected internal override void ReadPayload(Buffer buffer)
             => Payload = QueryCodec.Read(buffer);
 
+        public static Query Create(string sql)
+            => MessageSerializer.Build(new Query(new QueryPayload(sql)));
+
         public static QueryBuilder Message(string sql) => new(sql);
 
         public record struct QueryPayload(string Sql)
@@ -37,12 +40,7 @@ namespace Pgnoli.Messages.Frontend.Query
                 Payload = new QueryPayload(sql);
             }
 
-            public Query Build()
-            {
-                var msg = new Query(Payload);
-                msg.Write();
-                return msg;
-            }
+            public Query Build() => Create(Payload.Sql);
         }
     }
 }

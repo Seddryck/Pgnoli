@@ -10,6 +10,12 @@ public static class MessageSerializer
         return Encode(message);
     }
 
+    internal static T Build<T>(T message) where T : Message
+    {
+        message.Write();
+        return message;
+    }
+
     internal static byte[] Encode(Message message)
     {
         var output = new MessageWriter();

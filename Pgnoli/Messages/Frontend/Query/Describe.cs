@@ -32,6 +32,9 @@ namespace Pgnoli.Messages.Frontend.Query
         }
 
 
+        public static Describe Create(PortalType portalType, string name)
+            => MessageSerializer.Build(new Describe(new DescribePayload(portalType, name)));
+
         public static DescribeBuilder UnnamedPreparedStatement => new(PortalType.PreparedStatement, string.Empty);
         public static DescribeBuilder UnnamedPortal => new(PortalType.Portal, string.Empty);
         public static DescribeBuilder PreparedStatement(string name) => new(PortalType.PreparedStatement, name);
@@ -49,12 +52,7 @@ namespace Pgnoli.Messages.Frontend.Query
                 Payload = new DescribePayload(value, name);
             }
 
-            public Describe Build()
-            {
-                var msg = new Describe(Payload);
-                msg.Write();
-                return msg;
-            }
+            public Describe Build() => Create(Payload.PortalType, Payload.Name);
         }
     }
 }

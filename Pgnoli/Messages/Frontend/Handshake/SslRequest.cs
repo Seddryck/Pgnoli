@@ -32,6 +32,9 @@ namespace Pgnoli.Messages.Frontend.Handshake
                 throw new ArgumentException(nameof(buffer));
         }
 
+        public static SslRequest Create()
+            => MessageSerializer.Build(new SslRequest(new SslRequestPayload()));
+
         public static SslRequestBuilder Message => new();
 
         public record struct SslRequestPayload()
@@ -42,19 +45,9 @@ namespace Pgnoli.Messages.Frontend.Handshake
 
         public class SslRequestBuilder : IMessageBuilder<SslRequest>
         {
-            private SslRequestPayload Payload { get; set; }
+            internal SslRequestBuilder() { }
 
-            internal SslRequestBuilder()
-            {
-                Payload = new SslRequestPayload();
-            }
-
-            public SslRequest Build()
-            {
-                var msg = new SslRequest(Payload);
-                msg.Write();
-                return msg;
-            }
+            public SslRequest Build() => Create();
         }
     }
 }
