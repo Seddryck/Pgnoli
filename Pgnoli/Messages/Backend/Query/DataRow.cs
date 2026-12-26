@@ -1,4 +1,4 @@
-﻿using Pgnoli.Types.TypeHandlers;
+using Pgnoli.Types.TypeHandlers;
 using System;
 using System.Collections.Generic;
 using System.Data;
@@ -46,30 +46,34 @@ namespace Pgnoli.Messages.Backend.Query
         protected internal override void ReadPayload(Buffer buffer)
         {
             var fieldCount = buffer.ReadShort();
+            var values = new List<object>(fieldCount);
             for (int i = 0; i < fieldCount; i++)
             {
                 var reader = Payload.TypeHandlerFactory.Instantiate(Payload.FieldDescriptions[i]);
                 var value = reader.Read(ref buffer);
-                Payload.Values.Add(value);
+                values.Add(value);
             }
+            Payload = Payload with { Values = values.AsReadOnly() };
         }
 
-        public record struct DataRowPayload(FieldDescription[] FieldDescriptions, TypeHandlerFactory TypeHandlerFactory, List<object> Values)
+        public record struct DataRowPayload(IReadOnlyList<FieldDescription> FieldDescriptions, TypeHandlerFactory TypeHandlerFactory, IReadOnlyList<object> Values)
         {
             public DataRowPayload(FieldDescription[] fieldDescriptions, TypeHandlerFactory typeHandlerFactory)
-                : this(fieldDescriptions, typeHandlerFactory, new List<object>()) { }
+                : this(Array.AsReadOnly(fieldDescriptions.ToArray()), typeHandlerFactory, Array.Empty<object>()) { }
         }
 
         public class DataRowBuilder : IMessageBuilder<DataRow>
         {
-            public DataRowPayload Payload { get; private set; }
+            private readonly DataRowPayload schema;
+            private readonly List<object> values = new();
+            public DataRowPayload Payload => schema with { Values = Array.AsReadOnly(values.ToArray()) };
 
             public DataRowBuilder(FieldDescription[] fieldDescriptions, TypeHandlerFactory typeHandlerFactory)
-                => Payload = new DataRowPayload(fieldDescriptions, typeHandlerFactory);
+                => schema = new DataRowPayload(fieldDescriptions, typeHandlerFactory);
 
             public DataRowBuilder With(object field)
             {
-                Payload.Values.Add(field);
+                values.Add(field);
                 return this;
             }
 

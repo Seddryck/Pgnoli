@@ -1,4 +1,4 @@
-﻿using Pgnoli.Messages.Backend.Query;
+using Pgnoli.Messages.Backend.Query;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -37,43 +37,46 @@ namespace Pgnoli.Messages.Frontend.Query
             var sql = buffer.ReadStringUntilNullTerminator();
             var count = buffer.ReadShort();
 
-            Payload = new ParsePayload(name, sql, new List<int>(count));
+            var parameters = new List<int>(count);
 
             for (int i = 0; i < count; i++)
-                Payload.ParameterTypes.Add(buffer.ReadInt());
+                parameters.Add(buffer.ReadInt());
+            Payload = new ParsePayload(name, sql, parameters.AsReadOnly());
         }
 
         public static ParseBuilder Sql(string value) => new(value);
 
-        public record struct ParsePayload(string Name, string Sql, List<int> ParameterTypes)
+        public record struct ParsePayload(string Name, string Sql, IReadOnlyList<int> ParameterTypes)
         {
             public readonly short ParameterCount => (short)ParameterTypes.Count;
         }
 
         public class ParseBuilder : IMessageBuilder<Parse>
         {
-            private ParsePayload Payload { get; set; }
+            private readonly List<int> parameters = new();
+            private readonly string sql;
+            private string name = string.Empty;
 
             internal ParseBuilder(string sql)
             {
-                Payload = new ParsePayload(string.Empty, sql, new());
+                this.sql = sql;
             }
 
             public ParseBuilder Named(string name)
             {
-                Payload = Payload with { Name = name };
+                this.name = name;
                 return this;
             }
 
             public ParseBuilder WithParameterType(int oid)
             {
-                Payload.ParameterTypes.Add(oid);
+                parameters.Add(oid);
                 return this;
             }
 
             public Parse Build()
             {
-                var msg = new Parse(Payload);
+                var msg = new Parse(new ParsePayload(name, sql, Array.AsReadOnly(parameters.ToArray())));
                 msg.Write();
                 return msg;
             }

@@ -1,4 +1,5 @@
-﻿using Pgnoli.Messages.Frontend.Query;
+using System.Collections.ObjectModel;
+using Pgnoli.Messages.Frontend.Query;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -39,7 +40,7 @@ namespace Pgnoli.Messages.Frontend.Handshake
         {
             var major = buffer.ReadShort();
             var minor = buffer.ReadShort();
-            Payload = new StartupPayload(major, minor, new());
+            var options = new Dictionary<string, string>();
 
             if (!Buffer.IsEnd())
             {
@@ -47,43 +48,45 @@ namespace Pgnoli.Messages.Frontend.Handshake
                 {
                     var key = Buffer.ReadStringUntilNullTerminator();
                     var value = Buffer.ReadStringUntilNullTerminator();
-                    Payload.Options.Add(key, value);
+                    options.Add(key, value);
                 }
                 if (buffer.ReadByte() != 0)
                     throw new ArgumentException(nameof(Buffer));
             }
+            Payload = new StartupPayload(major, minor, new ReadOnlyDictionary<string, string>(options));
         }
 
         public static StartupBuilder Message(string user, string db) => new(user, db);
         public static StartupBuilder Message(string version, string user, string db) => new(version, user, db);
 
-        public record struct StartupPayload(short Major, short Minor, Dictionary<string, string> Options)
+        public record struct StartupPayload(short Major, short Minor, IReadOnlyDictionary<string, string> Options)
         { }
 
         public class StartupBuilder : IMessageBuilder<Startup>
         {
-            private StartupPayload Payload { get; set; }
+            private readonly Dictionary<string, string> options = new();
+            private readonly short major, minor;
 
             internal StartupBuilder(string user, string db)
                 : this("3.0", user, db) { }
 
             internal StartupBuilder(string version, string user, string db)
             {
-                var (major, minor) = (short.Parse(version.Split('.')[0]), short.Parse(version.Split('.')[1]));
-                Payload = new StartupPayload(major, minor, new());
-                Payload.Options.Add("user", user);
-                Payload.Options.Add("database", db);
+                (major, minor) = (short.Parse(version.Split('.')[0]), short.Parse(version.Split('.')[1]));
+                options.Add("user", user);
+                options.Add("database", db);
             }
 
             public StartupBuilder WithOption(string key, string value)
             {
-                Payload.Options.Add(key, value);
+                options.Add(key, value);
                 return this;
             }
 
             public Startup Build()
             {
-                var msg = new Startup(Payload);
+                var msg = new Startup(new StartupPayload(major, minor,
+                    new ReadOnlyDictionary<string, string>(new Dictionary<string, string>(options))));
                 msg.Write();
                 return msg;
             }

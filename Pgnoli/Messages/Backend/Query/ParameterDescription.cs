@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Data;
 using System.Linq;
@@ -58,7 +58,7 @@ namespace Pgnoli.Messages.Backend.Query
 
             public ParameterDescription Build()
             {
-                var msg = new ParameterDescription(Payload);
+                var msg = new ParameterDescription(new ParameterDescriptionPayload(Payload.ParameterTypes.ToList()));
                 msg.Write();
                 return msg;
             }

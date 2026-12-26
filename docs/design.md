@@ -1,0 +1,11 @@
+# Protocol design and migration
+
+## Upgrading parameterized Bind exchanges
+
+This release writes four-byte parameter lengths and includes a format code when a single format applies to all parameters. Earlier Pgnoli versions used two-byte lengths and omitted that shared code. The layout is not negotiated. A mixed pair of Pgnoli versions can fail to decode a parameterized Bind.
+
+For Pgnoli-to-Pgnoli connections, pause new parameterized requests and drain in-flight exchanges before switching versions. Upgrade the reader and writer together, reconnect, then verify text, shared binary and NULL parameters before resuming traffic. To roll back, drain again and restore both peers together. Rebuild any queued Bind frames with the matching writer. Standard PostgreSQL peers already use the four-byte layout.
+
+## Snapshot semantics
+
+Builders are reusable. Each Build captures its own state. Treat a built or parsed message as a snapshot. GetBytes returns a copy. Collections on message payloads now expose read-only interfaces. To change a query, parameter, option or field, configure a builder and build another message. Query, Execute and authentication payloads no longer have public setters. To change binary parameters, call WithParameter with the new bytes.

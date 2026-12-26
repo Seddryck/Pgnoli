@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Data.Common;
 using System.Linq;
@@ -15,7 +15,7 @@ namespace Pgnoli.Messages.Frontend.Query
     {
         public const char Code = 'E';
 
-        public ExecutePayload Payload { get; set; }
+        public ExecutePayload Payload { get; private set; }
 
         internal Execute(byte[] bytes)
             : base(Code, bytes) { }

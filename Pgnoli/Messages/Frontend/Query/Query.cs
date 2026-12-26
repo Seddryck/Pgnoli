@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Reflection.Metadata;
 using System.Text;
 
@@ -9,7 +9,7 @@ namespace Pgnoli.Messages.Frontend.Query
     {
         public const char Code = 'Q';
 
-        public QueryPayload Payload { get; set; }
+        public QueryPayload Payload { get; private set; }
 
         internal Query(byte[] bytes)
             : base(Code, bytes) { }

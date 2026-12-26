@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Data.Common;
 using System.Linq;
@@ -23,12 +23,12 @@ namespace Pgnoli.Messages.Frontend.Query
 
         protected override int GetPayloadLength()
             => Payload.Destination.Length + 1 + Payload.Source.Length + 1
-                    + 2 * Math.Max(1, GetFormatValue(Payload.Parameters.Select(x => x.EncodingFormat).ToArray())) + 2
-                    + 2 * Payload.Parameters.Count + Payload.Parameters.Select(x => x.Value?.Length ?? 0).Sum()
+                    + 2 * GetFormatValue() + 4
+                    + 4 * Payload.Parameters.Count + Payload.Parameters.Sum(x => Math.Max(x.Length, 0))
                     + 2 + 2 * Payload.ResultsFormat.Length
                ;
 
-        private int GetFormatValue(EncodingFormat[] formats)
+        private int GetFormatValue()
             => Payload.Parameters.All(x => x.EncodingFormat == EncodingFormat.Text)
                 ? 0
                 : Payload.Parameters.All(x => x.EncodingFormat == EncodingFormat.Binary)
@@ -42,7 +42,10 @@ namespace Pgnoli.Messages.Frontend.Query
             if (Payload.Parameters.All(x => x.EncodingFormat == EncodingFormat.Text))
                 buffer.WriteShort(0);
             else if (Payload.Parameters.All(x => x.EncodingFormat == EncodingFormat.Binary))
+            {
                 buffer.WriteShort(1);
+                buffer.WriteShort((short)EncodingFormat.Binary);
+            }
             else
             {
                 buffer.WriteShort((short)Payload.Parameters.Count);
@@ -53,9 +56,9 @@ namespace Pgnoli.Messages.Frontend.Query
 
             foreach (var parameter in Payload.Parameters)
             {
-                buffer.WriteShort((short)(parameter.Value?.Length ?? -1));
-                if (parameter.Value is not null)
-                    buffer.WriteBytes(parameter.Value);
+                buffer.WriteInt(parameter.Length);
+                if (parameter.Value is { } value)
+                    buffer.WriteBytes(value);
             }
 
             buffer.WriteShort((short)Payload.ResultsFormat.Length);
@@ -67,44 +70,43 @@ namespace Pgnoli.Messages.Frontend.Query
         {
             var destination = buffer.ReadStringUntilNullTerminator();
             var source = buffer.ReadStringUntilNullTerminator();
-            Payload = new BindPayload(destination, source, new List<ParameterInfo>(), new AllResultsAsText());
-
-            var countFormat = buffer.ReadShort();
-            var formats = new List<EncodingFormat>();
-            if (countFormat > 1)
-                for (int i = 0; i < countFormat; i++)
-                    formats.Add((EncodingFormat)buffer.ReadShort());
-
-            var count = buffer.ReadShort();
+            // Parameter formats are followed by the parameter count and result format count.
+            var formats = ReadFormats(buffer, trailingBytes: 2 * sizeof(short));
+            var count = ReadCount(buffer, sizeof(int), trailingBytes: sizeof(short));
+            if (formats.Length > 1 && formats.Length != count)
+                throw new ArgumentException("Expected a format per parameter.");
+            var parameters = new List<ParameterInfo>(count);
             for (int i = 0; i < count; i++)
             {
-                var length = buffer.ReadShort();
-                Payload.AddParameter(countFormat <= 1 ? (EncodingFormat)countFormat : formats[i]
-                                        , length == -1 ? null : buffer.ReadBytes(length));
+                var length = buffer.ReadInt();
+                var format = formats.Length == 0 ? EncodingFormat.Text : formats[formats.Length == 1 ? 0 : i];
+                parameters.Add(new ParameterInfo(format, length == -1 ? null : buffer.ReadBytes(length)));
             }
 
-            var countResults = buffer.ReadShort();
-            if (countResults == 1)
-            {
-                Payload = Payload with { ResultsFormat = (EncodingFormat)buffer.ReadShort() == EncodingFormat.Binary ? new AllResultsAsBinary() : new AllResultsAsText() };
-            }
-            else
-            {
-                var resultsFormat = new ResultsFormat();
-                for (int i = 0; i < countResults; i++)
-                    resultsFormat.AddFormat((EncodingFormat)buffer.ReadShort());
-                Payload = Payload with { ResultsFormat = resultsFormat };
-            }
+            Payload = new BindPayload(destination, source, parameters.AsReadOnly(), new ResultsFormat(ReadFormats(buffer)));
+        }
+
+        private static int ReadCount(Buffer buffer, int entrySize, int trailingBytes)
+        {
+            var count = (ushort)buffer.ReadShort();
+            if (count * entrySize + trailingBytes > buffer.Length - buffer.Position)
+                throw new InvalidDataException("Bind entry count exceeds the remaining payload.");
+            return count;
+        }
+
+        private static EncodingFormat[] ReadFormats(Buffer buffer, int trailingBytes = 0)
+        {
+            var count = ReadCount(buffer, sizeof(short), trailingBytes);
+            var formats = new EncodingFormat[count];
+            for (int i = 0; i < formats.Length; i++)
+                formats[i] = (EncodingFormat)buffer.ReadShort();
+            return formats;
         }
 
         public static BindBuilder Portal(string destination, string source) => new (destination, source);
         public static BindBuilder UnnamedPortal => new();
 
-        public record struct BindPayload(string Destination, string Source, List<ParameterInfo> Parameters, IResultsFormat ResultsFormat)
-        {
-            public void AddParameter(EncodingFormat format, byte[]? value)
-                => Parameters.Add(new ParameterInfo(format, value));
-        }
+        public record struct BindPayload(string Destination, string Source, IReadOnlyList<ParameterInfo> Parameters, IResultsFormat ResultsFormat);
 
         public interface IResultsFormat
         {
@@ -112,73 +114,62 @@ namespace Pgnoli.Messages.Frontend.Query
             int Length { get; }
         }
 
-        internal class AllResultsAsText : IResultsFormat
+        private sealed class ResultsFormat : IResultsFormat
         {
-            public EncodingFormat[] GetAll() => new EncodingFormat[] { EncodingFormat.Text };
-            public int Length => 1;
-        }
-
-        internal class AllResultsAsBinary : IResultsFormat
-        {
-            public EncodingFormat[] GetAll() => new EncodingFormat[] { EncodingFormat.Binary };
-            public int Length => 1;
-        }
-
-        internal class ResultsFormat : IResultsFormat
-        {
-            private readonly List<EncodingFormat> formats = new();
+            private readonly EncodingFormat[] formats;
+            internal ResultsFormat(EncodingFormat[] formats) => this.formats = formats;
             public EncodingFormat[] GetAll() => formats.ToArray();
-            public int Length => formats.Count;
-            public void AddFormat(EncodingFormat format)
-                => formats.Add(format);
+            public int Length => formats.Length;
         }
 
-        public record struct ParameterInfo(EncodingFormat EncodingFormat, byte[]? Value)
-        { }
+        public readonly record struct ParameterInfo
+        {
+            private readonly byte[]? value;
+            public EncodingFormat EncodingFormat { get; }
+            public byte[]? Value => value?.ToArray();
+            internal int Length => value?.Length ?? -1;
+
+            public ParameterInfo(EncodingFormat encodingFormat, byte[]? value)
+                => (EncodingFormat, this.value) = (encodingFormat, value?.ToArray());
+        }
 
         public class BindBuilder : IMessageBuilder<Bind>
         {
-            private BindPayload Payload { get; set; }
+            private readonly string destination, source;
+            private readonly List<ParameterInfo> parameters = new();
+            private List<EncodingFormat>? results;
+            private EncodingFormat defaultFormat;
 
-            internal BindBuilder()
-            {
-                Payload = new BindPayload(string.Empty, string.Empty, new(), new AllResultsAsText());
-            }
-
+            internal BindBuilder() : this(string.Empty, string.Empty) { }
             internal BindBuilder(string destination, string source)
-            {
-                Payload = new BindPayload(destination, source, new(), new AllResultsAsText());
-            }
+                => (this.destination, this.source) = (destination, source);
 
             public BindBuilder WithParameter(EncodingFormat format, byte[]? value)
             {
-                Payload.Parameters.Add(new(format, value));
+                parameters.Add(new(format, value));
                 return this;
             }
 
-            public BindBuilder WithAllResultsAsText()
-            {
-                Payload = Payload with { ResultsFormat = new AllResultsAsText() };
-                return this;
-            }
+            public BindBuilder WithAllResultsAsText() => WithDefault(EncodingFormat.Text);
+            public BindBuilder WithAllResultsAsBinary() => WithDefault(EncodingFormat.Binary);
 
-            public BindBuilder WithAllResultsAsBinary()
+            private BindBuilder WithDefault(EncodingFormat format)
             {
-                Payload = Payload with { ResultsFormat = new AllResultsAsBinary() };
+                defaultFormat = format;
+                results = null;
                 return this;
             }
 
             public BindBuilder WithResultFormat(EncodingFormat format)
             {
-                if (Payload.ResultsFormat is not ResultsFormat)
-                    Payload = Payload with { ResultsFormat = new ResultsFormat() };
-                ((ResultsFormat)(Payload.ResultsFormat)).AddFormat(format);
+                (results ??= new()).Add(format);
                 return this;
             }
 
             public Bind Build()
             {
-                var msg = new Bind(Payload);
+                var msg = new Bind(new BindPayload(destination, source, Array.AsReadOnly(parameters.ToArray()),
+                    new ResultsFormat(results?.ToArray() ?? new[] { defaultFormat })));
                 msg.Write();
                 return msg;
             }

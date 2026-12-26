@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Linq.Expressions;
@@ -16,13 +16,13 @@ namespace Pgnoli.Messages
         public int Length { get; protected set; }
 
         public Message(byte[] bytes)
-            => (Buffer) = (new Buffer(bytes));
+            => (Buffer) = (new Buffer(bytes.ToArray()));
 
         public Message()
             => (Buffer) = new Buffer();
 
         public byte[] GetBytes()
-            => Buffer.GetBytes();
+            => Buffer.GetBytes().ToArray();
 
         protected abstract int GetPayloadLength();
         internal virtual byte[] Write()

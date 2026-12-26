@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
@@ -41,7 +41,7 @@ namespace Pgnoli.Messages.Backend.Query
         protected internal override void ReadPayload(Buffer buffer)
         {
             var fieldCount = buffer.ReadShort();
-            Payload = new RowDescriptionPayload();
+            var fields = new List<FieldDescription>();
             var factory = new PgTypeFactory();
             for (int i = 0; i < fieldCount; i++)
             {
@@ -53,29 +53,31 @@ namespace Pgnoli.Messages.Backend.Query
                     PgType = factory.Instantiate(buffer.ReadInt(), buffer.ReadShort(), buffer.ReadInt()),
                     FormatCode = (EncodingFormat)buffer.ReadShort(),
                 };
-                Payload.Fields.Add(field);
+                fields.Add(field);
             }
+            Payload = new RowDescriptionPayload(fields.AsReadOnly());
         }
 
         public static RowDescriptionBuilder Message => new();
 
-        public record struct RowDescriptionPayload(List<FieldDescription> Fields)
+        public record struct RowDescriptionPayload(IReadOnlyList<FieldDescription> Fields)
         {
             public RowDescriptionPayload()
-                : this(new List<FieldDescription>()) { }
+                : this(Array.Empty<FieldDescription>()) { }
         }
 
         public class RowDescriptionBuilder : IMessageBuilder<RowDescription>
         {
-            public RowDescriptionPayload Payload { get; private set; } = new();
+            private readonly List<FieldDescription> fields = new();
+            public RowDescriptionPayload Payload => new(Array.AsReadOnly(fields.ToArray()));
             private FieldDescriptionFactory Factory { get; set; } = new();
 
             internal RowDescriptionBuilder()
-                => (Payload, Factory) = (new(), new());
+                { }
 
             public RowDescriptionBuilder With(FieldDescription field)
             {
-                Payload.Fields.Add(field);
+                fields.Add(field);
                 return this;
             }
 
