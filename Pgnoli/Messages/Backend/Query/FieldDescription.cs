@@ -1,4 +1,5 @@
-﻿using Pgnoli.Types.PgTypes;
+using Pgnoli.Types;
+using Pgnoli.Types.PgTypes;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -29,48 +30,48 @@ namespace Pgnoli.Messages.Backend.Query
             => 18 + Name.Length + 1;
 
         public static FieldDescription Varchar(string name, EncodingFormat format)
-            => new(name, 0, 0, new Varchar(), format);
+            => new(name, 0, 0, PgTypeRegistry.BuiltIns.GetDefault(typeof(string)), format);
 
         public static FieldDescription BpChar(string name, EncodingFormat format)
-            => new(name, 0, 0, new BpChar(), format);
+            => new(name, 0, 0, PgTypeRegistry.BuiltIns.GetDefault(typeof(char)), format);
 
         public static FieldDescription Bool(string name, EncodingFormat format)
-            => new (name, 0, 0, new Bool(), format);
+            => new(name, 0, 0, PgTypeRegistry.BuiltIns.GetDefault(typeof(bool)), format);
 
         public static FieldDescription Smallint(string name, EncodingFormat format)
-            => new (name, 0, 0, new Smallint(), format);
+            => new(name, 0, 0, PgTypeRegistry.BuiltIns.GetDefault(typeof(short)), format);
 
         public static FieldDescription Int(string name, EncodingFormat format)
-            => new (name, 0, 0, new Int(), format);
+            => new(name, 0, 0, PgTypeRegistry.BuiltIns.GetDefault(typeof(int)), format);
 
         public static FieldDescription Bigint(string name, EncodingFormat format)
-            => new (name, 0, 0, new Bigint(), format);
+            => new(name, 0, 0, PgTypeRegistry.BuiltIns.GetDefault(typeof(long)), format);
 
         public static FieldDescription Real(string name, EncodingFormat format)
-            => new (name, 0, 0, new Real(), format);
+            => new(name, 0, 0, PgTypeRegistry.BuiltIns.GetDefault(typeof(float)), format);
 
         public static FieldDescription Float(string name, EncodingFormat format)
-            => new (name, 0, 0, new Float(), format);
+            => new(name, 0, 0, PgTypeRegistry.BuiltIns.GetDefault(typeof(double)), format);
 
         public static FieldDescription Numeric(string name, EncodingFormat format)
-            => new (name, 0, 0, new Numeric(), format);
+            => new(name, 0, 0, PgTypeRegistry.BuiltIns.GetDefault(typeof(decimal)), format);
 
         public static FieldDescription Date(string name, EncodingFormat format)
-            => new (name, 0, 0, new Date(), format);
+            => new(name, 0, 0, PgTypeRegistry.BuiltIns.GetDefault(typeof(DateOnly)), format);
 
         public static FieldDescription Time(string name, EncodingFormat format)
-            => new (name, 0, 0, new Time(), format);
+            => new(name, 0, 0, PgTypeRegistry.BuiltIns.GetDefault(typeof(TimeOnly)), format);
 
         public static FieldDescription TimeTz(string name, EncodingFormat format)
-            => new (name, 0, 0, new TimeTz(), format);
+            => new(name, 0, 0, PgTypeRegistry.BuiltIns.GetTypeByOid(1266), format);
 
         public static FieldDescription Timestamp(string name, EncodingFormat format)
-            => new(name, 0, 0, new Timestamp(), format);
+            => new(name, 0, 0, PgTypeRegistry.BuiltIns.GetDefault(typeof(DateTime)), format);
 
         public static FieldDescription TimestampTz(string name, EncodingFormat format)
-            => new(name, 0, 0, new TimestampTz(), format);
+            => new(name, 0, 0, PgTypeRegistry.BuiltIns.GetDefault(typeof(DateTimeOffset)), format);
 
         public static FieldDescription Interval(string name, EncodingFormat format)
-            => new(name, 0, 0, new Interval(), format);
+            => new(name, 0, 0, PgTypeRegistry.BuiltIns.GetDefault(typeof(TimeSpan)), format);
     }
 }

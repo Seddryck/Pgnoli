@@ -16,8 +16,10 @@ namespace Pgnoli.Messages.Backend.Query
         internal RowDescription(RowDescriptionPayload payload)
             : base(Code) { Payload = payload; }
 
-        internal RowDescription(byte[] bytes)
-            : base(Code, bytes) { }
+        private readonly PgTypeRegistry registry = PgTypeRegistry.BuiltIns;
+
+        internal RowDescription(byte[] bytes, PgTypeRegistry? registry = null)
+            : base(Code, bytes) { this.registry = registry ?? PgTypeRegistry.BuiltIns; }
 
         protected override int GetPayloadLength()
             => 2 + Payload.Fields.Sum(x => x.Length);
@@ -42,7 +44,6 @@ namespace Pgnoli.Messages.Backend.Query
         {
             var fieldCount = buffer.ReadShort();
             var fields = new List<FieldDescription>();
-            var factory = new PgTypeFactory();
             for (int i = 0; i < fieldCount; i++)
             {
                 var field = new FieldDescription()
@@ -50,7 +51,7 @@ namespace Pgnoli.Messages.Backend.Query
                     Name = buffer.ReadStringUntilNullTerminator(),
                     TableObjectId = buffer.ReadInt(),
                     ColumnAttributeNumber = buffer.ReadShort(),
-                    PgType = factory.Instantiate(buffer.ReadInt(), buffer.ReadShort(), buffer.ReadInt()),
+                    PgType = registry.ReadMetadata(buffer.ReadInt(), buffer.ReadShort(), buffer.ReadInt()),
                     FormatCode = (EncodingFormat)buffer.ReadShort(),
                 };
                 fields.Add(field);
@@ -59,6 +60,7 @@ namespace Pgnoli.Messages.Backend.Query
         }
 
         public static RowDescriptionBuilder Message => new();
+        public static RowDescriptionBuilder Using(PgTypeRegistry registry) => new(registry);
 
         public record struct RowDescriptionPayload(IReadOnlyList<FieldDescription> Fields)
         {
@@ -70,10 +72,10 @@ namespace Pgnoli.Messages.Backend.Query
         {
             private readonly List<FieldDescription> fields = new();
             public RowDescriptionPayload Payload => new(Array.AsReadOnly(fields.ToArray()));
-            private FieldDescriptionFactory Factory { get; set; } = new();
+            private readonly FieldDescriptionFactory factory;
 
-            internal RowDescriptionBuilder()
-                { }
+            internal RowDescriptionBuilder(PgTypeRegistry? registry = null)
+                => factory = new FieldDescriptionFactory(registry);
 
             public RowDescriptionBuilder With(FieldDescription field)
             {
@@ -85,7 +87,7 @@ namespace Pgnoli.Messages.Backend.Query
                 => With(typeof(T), name, format);
 
             public RowDescriptionBuilder With(Type type, string name, EncodingFormat format)
-                => With(Factory.Instantiate(type, name, format));
+                => With(factory.Instantiate(type, name, format));
 
             public RowDescription Build()
             {

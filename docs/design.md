@@ -9,3 +9,9 @@ For Pgnoli-to-Pgnoli connections, pause new parameterized requests and drain in-
 ## Snapshot semantics
 
 Builders are reusable. Each Build captures its own state. Treat a built or parsed message as a snapshot. GetBytes returns a copy. Collections on message payloads now expose read-only interfaces. To change a query, parameter, option or field, configure a builder and build another message. Query, Execute and authentication payloads no longer have public setters. To change binary parameters, call WithParameter with the new bytes.
+
+## Type registration
+
+Configure a PgTypeRegistry before passing it to RowDescription.Using(registry) and new TypeHandlerFactory(style, registry). Register<T> takes metadata, a text handler factory receiving the date style, and a binary handler factory. Pass null for an unsupported format. Use defaultForClr: false to add another OID for an existing CLR type. Explicit field types always select by OID and format. The previous protected dictionary of factories is replaced by constructor injection of the registry.
+
+Duplicate OIDs and duplicate CLR defaults throw ArgumentException. Unknown OIDs throw KeyNotFoundException. Unsupported formats throw NotSupportedException. A CLR type without a default raises InvalidCastException.

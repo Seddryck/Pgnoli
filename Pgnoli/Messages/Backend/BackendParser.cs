@@ -1,4 +1,4 @@
-﻿using Pgnoli.Messages;
+using Pgnoli.Messages;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -38,7 +38,7 @@ namespace Pgnoli.Messages.Backend
                 Query.DataRow.Code                      => new Query.DataRow(bytes, Context.FieldDescriptions, Context.TypeHandlerFactory),
                 Query.ErrorResponse.Code                => new Query.ErrorResponse(bytes),
                 Query.ParseComplete.Code                => new Query.ParseComplete(bytes),
-                Query.RowDescription.Code               => new Query.RowDescription(bytes),
+                Query.RowDescription.Code               => new Query.RowDescription(bytes, Context.TypeHandlerFactory.Registry),
                 _ => throw new ArgumentException(nameof(bytes)),
             };
         }
