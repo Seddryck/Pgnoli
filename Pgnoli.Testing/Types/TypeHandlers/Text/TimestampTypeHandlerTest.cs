@@ -10,6 +10,22 @@ namespace Pgnoli.Testing.Types.TypeHandlers.Text
 {
     public class TimestampTypeHandlerTest
     {
+        [TestCase("Postgres", 2024, 0, "Tue Jan 02 03:04:05 2024")]
+        [TestCase("Postgres", 2020, 123000, "Thu Jan 02 03:04:05.123 2020")]
+        [TestCase("Postgres", 2020, 123, "Thu Jan 02 03:04:05.000123 2020")]
+        [TestCase("ISO, YMD", 2020, 123, "2020-01-02 03:04:05.000123")]
+        [TestCase("German", 2020, 0, "02.01.2020 03:04:05")]
+        [TestCase("Ingres, US", 2020, 120000, "01/02/2020 03:04:05.12")]
+        public void FractionFormattingPreservesOtherFields(string style, int year, int microseconds, string expected)
+        {
+            var handler = new TimestampTypeHandler(new DateStyleFactory().Instantiate(style));
+            var buffer = new Buffer(new byte[64]);
+            var value = new DateTime(year, 1, 2, 3, 4, 5).AddTicks(microseconds * 10);
+            handler.Write(value, ref buffer);
+            buffer.Reset();
+            Assert.That(Encoding.UTF8.GetString(buffer.ReadBytes(buffer.ReadInt())), Is.EqualTo(expected));
+        }
+
         private static byte[] StringToBytes(string value)
             => value.Split("-").Select(byte.Parse).ToArray();
 

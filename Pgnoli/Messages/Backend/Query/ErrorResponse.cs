@@ -1,4 +1,5 @@
-﻿using System.Text;
+using System.Collections.ObjectModel;
+using System.Text;
 using System.Xml.Linq;
 
 namespace Pgnoli.Messages.Backend.Query
@@ -14,13 +15,6 @@ namespace Pgnoli.Messages.Backend.Query
 
         internal ErrorResponse(byte[] bytes)
             : base(Code, bytes) { }
-
-        protected override int GetPayloadLength()
-            => 1 + Enum.GetName(typeof(ErrorSeverity), Payload.Severity)!.Length + 1 +
-                1 + Payload.SqlState.Length + 1 +
-                1 + Payload.Message.Length + 1 +
-                Payload.OptionalMessages.Sum(x => 1 + x.Value.Length + 1) +
-                1;
 
         protected internal override void WritePayload(Buffer buffer)
         {
@@ -38,7 +32,8 @@ namespace Pgnoli.Messages.Backend.Query
 
         protected internal override void ReadPayload(Buffer buffer)
         {
-            Payload = Payload with { OptionalMessages = new() };
+            var options = new Dictionary<char, string>();
+            Payload = new ErrorResponsePayload(default, string.Empty, string.Empty, new ReadOnlyDictionary<char, string>(options));
             var key = buffer.ReadAsciiChar();
             while (key != '\0')
             {
@@ -49,7 +44,7 @@ namespace Pgnoli.Messages.Backend.Query
                     case 'C': Payload = Payload with { SqlState = value }; break;
                     case 'M': Payload = Payload with { Message = value }; break;
                     default:
-                        Payload.OptionalMessages.Add(key, value);
+                        options.Add(key, value);
                         break;
                 }
                 key = buffer.ReadAsciiChar();
@@ -80,25 +75,29 @@ namespace Pgnoli.Messages.Backend.Query
         public static ErrorResponseBuilder Log(string sqlState, string message)
            => new(ErrorSeverity.Log, sqlState, message);
 
-        public record struct ErrorResponsePayload(ErrorSeverity Severity, string SqlState, string Message, Dictionary<char, string> OptionalMessages)
+        public record struct ErrorResponsePayload(ErrorSeverity Severity, string SqlState, string Message, IReadOnlyDictionary<char, string> OptionalMessages)
         { }
 
         public class ErrorResponseBuilder : IMessageBuilder<ErrorResponse>
         {
-            private ErrorResponsePayload Payload { get; set; }
+            private readonly Dictionary<char, string> options = new();
+            private readonly ErrorResponsePayload payload;
 
             public ErrorResponseBuilder(ErrorSeverity severity, string sqlState, string message)
-                => Payload = new ErrorResponsePayload(severity, sqlState, message, new Dictionary<char, string>());
+                => payload = new ErrorResponsePayload(severity, sqlState, message, options);
 
             public ErrorResponseBuilder With(char key, string value)
             {
-                Payload.OptionalMessages.Add(key, value);
+                options.Add(key, value);
                 return this;
             }
 
             public ErrorResponse Build()
             {
-                var msg = new ErrorResponse(Payload);
+                var msg = new ErrorResponse(payload with
+                {
+                    OptionalMessages = new ReadOnlyDictionary<char, string>(new Dictionary<char, string>(options))
+                });
                 msg.Write();
                 return msg;
             }

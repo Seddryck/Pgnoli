@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
@@ -20,8 +20,6 @@ namespace Pgnoli.Messages.Backend.Handshake
         public BackendKeyData(byte[] bytes)
             : base(Code, bytes) { }
 
-        protected override int GetPayloadLength()
-            => 4 + 4;
         protected internal override void WritePayload(Buffer buffer)
         {
             buffer.WriteInt(Payload.ProcessId);
@@ -37,6 +35,9 @@ namespace Pgnoli.Messages.Backend.Handshake
             };
         }
 
+        public static BackendKeyData Create(int processId, int secretKey)
+            => MessageSerializer.Build(new BackendKeyData(new BackendKeyDataPayload(processId, secretKey)));
+
         public static BackendKeyDataBuilder Message(int processId, int secretKey) => new(processId, secretKey);
 
         public record struct BackendKeyDataPayload(int ProcessId, int SecretKey) { }
@@ -50,12 +51,7 @@ namespace Pgnoli.Messages.Backend.Handshake
                 Payload = Payload with { ProcessId = processId, SecretKey = secretKey };
             }
 
-            public BackendKeyData Build()
-            {
-                var msg = new BackendKeyData(Payload);
-                msg.Write();
-                return msg;
-            }
+            public BackendKeyData Build() => Create(Payload.ProcessId, Payload.SecretKey);
         }
     }
 }

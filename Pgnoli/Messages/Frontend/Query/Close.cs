@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Data.Common;
 using System.Linq;
@@ -17,19 +17,16 @@ namespace Pgnoli.Messages.Frontend.Query
 
         public ClosePayload Payload { get; private set; }
 
-        internal Close(byte[] bytes)
+        internal Close(ReadOnlySpan<byte> bytes)
             : base(Code, bytes) { }
 
         internal Close(ClosePayload payload)
             : base(Code) { Payload = payload; }
 
-        protected override int GetPayloadLength()
-            => 1 + Payload.Name.Length + 1;
-
         protected internal override void WritePayload(Buffer buffer)
         {
             buffer.WriteAsciiChar(Payload.PortalType == PortalType.PreparedStatement ? 'S' : 'P');
-            buffer.WriteAsciiStringNullTerminator(Payload.Name);
+            buffer.WriteCString(Payload.Name);
         }
 
         protected internal override void ReadPayload(Buffer buffer)
@@ -38,6 +35,9 @@ namespace Pgnoli.Messages.Frontend.Query
             var name = buffer.ReadStringUntilNullTerminator();
             Payload = new ClosePayload(portalType, name);
         }
+
+        public static Close Create(PortalType portalType, string name)
+            => MessageSerializer.Build(new Close(new ClosePayload(portalType, name)));
 
         public static CloseBuilder PreparedStatement(string name) => new(PortalType.PreparedStatement, name);
         public static CloseBuilder UnnamedPreparedStatement => new(PortalType.PreparedStatement, string.Empty);
@@ -56,12 +56,7 @@ namespace Pgnoli.Messages.Frontend.Query
                 Payload = Payload with { PortalType=value, Name = name };
             }
 
-            public Close Build()
-            {
-                var msg = new Close(Payload);
-                msg.Write();
-                return msg;
-            }
+            public Close Build() => Create(Payload.PortalType, Payload.Name);
         }
     }
 

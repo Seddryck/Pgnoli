@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Data.Common;
 using System.Linq;
@@ -15,20 +15,17 @@ namespace Pgnoli.Messages.Frontend.Query
     {
         public const char Code = 'E';
 
-        public ExecutePayload Payload { get; set; }
+        public ExecutePayload Payload { get; private set; }
 
-        internal Execute(byte[] bytes)
+        internal Execute(ReadOnlySpan<byte> bytes)
             : base(Code, bytes) { }
 
         internal Execute(ExecutePayload payload)
             : base(Code) { Payload = payload; }
 
-        protected override int GetPayloadLength()
-            => Payload.Name.Length + 1 + 4;
-
         protected internal override void WritePayload(Buffer buffer)
         {
-            buffer.WriteAsciiStringNullTerminator(Payload.Name);
+            buffer.WriteCString(Payload.Name);
             buffer.WriteInt(Payload.MaxRowCount);
         }
 
@@ -38,6 +35,9 @@ namespace Pgnoli.Messages.Frontend.Query
             var maxRowCount = buffer.ReadInt();
             Payload = new ExecutePayload(name, maxRowCount);
         }
+
+        public static Execute Create(string name, int maxRowCount)
+            => MessageSerializer.Build(new Execute(new ExecutePayload(name, maxRowCount)));
 
         public static ExecuteBuilder Portal(string name, int maxRowCount) => new(name, maxRowCount);
         public static ExecuteBuilder UnnamedPortal(int maxRowCount) => new(string.Empty, maxRowCount);
@@ -54,12 +54,7 @@ namespace Pgnoli.Messages.Frontend.Query
                 Payload = new ExecutePayload(name, value);
             }
 
-            public Execute Build()
-            {
-                var msg = new Execute(Payload);
-                msg.Write();
-                return msg;
-            }
+            public Execute Build() => Create(Payload.Name, Payload.MaxRowCount);
         }
     }
 }

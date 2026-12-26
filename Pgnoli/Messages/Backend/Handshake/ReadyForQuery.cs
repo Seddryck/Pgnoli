@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
@@ -8,7 +8,7 @@ namespace Pgnoli.Messages.Backend.Handshake
 {
     public sealed class ReadyForQuery : CodeMessage
     {
-        private readonly char[] ValidStates = new[] { 'I', 'T', 'E' };
+        private static readonly char[] ValidStates = new[] { 'I', 'T', 'E' };
         public const char Code = 'Z';
 
         internal ReadyForQueryPayload Payload { get; private set; }
@@ -19,8 +19,6 @@ namespace Pgnoli.Messages.Backend.Handshake
         internal ReadyForQuery(ReadyForQueryPayload payload)
             : base(Code) { Payload = payload; }
 
-        protected override int GetPayloadLength()
-            => 1;
         protected internal override void WritePayload(Buffer buffer)
         {
             buffer.WriteAsciiChar(Payload.State);
@@ -34,8 +32,15 @@ namespace Pgnoli.Messages.Backend.Handshake
             Payload = new ReadyForQueryPayload(state);
         }
 
+        public static ReadyForQuery Create(char state)
+        {
+            if (!ValidStates.Contains(state))
+                throw new ArgumentOutOfRangeException(nameof(state));
+            return MessageSerializer.Build(new ReadyForQuery(new ReadyForQueryPayload(state)));
+        }
+
         public static ReadyForQueryBuilder Idle => new ('I');
-        public static ReadyForQueryBuilder TransactionBlock => new ('Z');
+        public static ReadyForQueryBuilder TransactionBlock => new ('T');
         public static ReadyForQueryBuilder FailedTransactionBlock => new ('E');
 
         internal record struct ReadyForQueryPayload(char State) { }
@@ -49,12 +54,7 @@ namespace Pgnoli.Messages.Backend.Handshake
                 Payload = Payload with { State = state };
             }
 
-            public ReadyForQuery Build()
-            {
-                var msg = new ReadyForQuery(Payload);
-                msg.Write();
-                return msg;
-            }
+            public ReadyForQuery Build() => Create(Payload.State);
         }
     }
 }

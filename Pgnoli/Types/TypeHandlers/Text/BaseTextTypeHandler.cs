@@ -1,4 +1,4 @@
-﻿using Pgnoli.Types.TypeHandlers;
+using Pgnoli.Types.TypeHandlers;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -21,7 +21,7 @@ namespace Pgnoli.Types.TypeHandlers.Text
         public override void Write(T value, ref Buffer buffer)
         {
             var str = Convert(value);
-            buffer.WriteInt(str.Length);
+            buffer.WriteInt(Encoding.UTF8.GetByteCount(str));
             buffer.WriteString(str);
         }
 

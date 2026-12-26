@@ -1,7 +1,7 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Reflection.Emit;
+using System.Globalization;
 using System.Text;
 using System.Threading.Tasks;
 
@@ -19,23 +19,26 @@ namespace Pgnoli.Messages.Backend.Query
         internal CommandComplete(CommandCompletePayload payload)
             : base(Code) { Payload = payload; }
 
-        protected override int GetPayloadLength()
-            => Payload.Label.Length + 1;
         protected internal override void WritePayload(Buffer buffer)
         {
-            buffer.WriteAsciiStringNullTerminator(Payload.Label);
+            buffer.WriteCString(Payload.Label);
         }
 
         protected internal override void ReadPayload(Buffer buffer)
         {
             var label = buffer.ReadStringUntilNullTerminator();
             var tokens = label.Split(' ');
-            if (tokens.Length != 2)
+            // Also accept the two-token INSERT form produced by older Pgnoli writers.
+            var hasInsertOid = tokens.Length == 3 && tokens[0] == "INSERT"
+                && uint.TryParse(tokens[1], NumberStyles.None, CultureInfo.InvariantCulture, out _);
+            if ((!hasInsertOid && tokens.Length != 2)
+                || !int.TryParse(tokens[^1], NumberStyles.None, CultureInfo.InvariantCulture, out var rowCount))
                 throw new ArgumentException(nameof(buffer));
-            Payload = int.TryParse(tokens[1], out var rowCount)
-                        ? new CommandCompletePayload(tokens[0], rowCount)
-                        : throw new ArgumentException(nameof(buffer));
+            Payload = new CommandCompletePayload(tokens[0], rowCount);
         }
+
+        public static CommandComplete Create(string tag, int rowCount)
+            => MessageSerializer.Build(new CommandComplete(new CommandCompletePayload(tag, rowCount)));
 
         public static CommandCompleteBuilder Insert => new ("INSERT", 0);
         public static CommandCompleteBuilder Delete(int rowCount) => new("DELETE", rowCount);
@@ -48,7 +51,9 @@ namespace Pgnoli.Messages.Backend.Query
 
         public record struct CommandCompletePayload(string Tag, int RowCount)
         {
-            public readonly string Label => $"{Tag} {RowCount}";
+            public readonly string Label => Tag == "INSERT"
+                ? FormattableString.Invariant($"INSERT 0 {RowCount}")
+                : FormattableString.Invariant($"{Tag} {RowCount}");
         }
 
         public class CommandCompleteBuilder : IMessageBuilder<CommandComplete>
@@ -60,12 +65,7 @@ namespace Pgnoli.Messages.Backend.Query
                 Payload = Payload with { Tag = tag, RowCount = rowCount };
             }
 
-            public CommandComplete Build()
-            {
-                var msg = new CommandComplete(Payload);
-                msg.Write();
-                return msg;
-            }
+            public CommandComplete Build() => Create(Payload.Tag, Payload.RowCount);
         }
     }
 }

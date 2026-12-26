@@ -1,4 +1,5 @@
-﻿using Pgnoli.Messages.Frontend.Query;
+using System.Collections.ObjectModel;
+using Pgnoli.Messages.Frontend.Query;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -11,79 +12,49 @@ namespace Pgnoli.Messages.Frontend.Handshake
     {
         public StartupPayload Payload { get; private set; }
 
-        internal Startup(byte[] bytes)
+        internal Startup(ReadOnlySpan<byte> bytes)
             : base(bytes) { }
 
         internal Startup(StartupPayload payload)
             : base() { Payload = payload; }
 
-        protected override int GetPayloadLength()
-            => 2 + 2
-                    + Payload.Options.Keys.Select(x => x.Length + 1).Sum()
-                    + Payload.Options.Values.Select(x => x.Length + 1).Sum()
-                + 1;
-
         protected internal override void WritePayload(Buffer buffer)
-        {
-            buffer.WriteShort(Payload.Major);
-            buffer.WriteShort(Payload.Minor);
-            foreach (var option in Payload.Options)
-            {
-                buffer.WriteAsciiStringNullTerminator(option.Key);
-                buffer.WriteAsciiStringNullTerminator(option.Value);
-            }
-            buffer.WriteByte(0);
-        }
+            => StartupCodec.Write(Payload, buffer);
 
         protected internal override void ReadPayload(Buffer buffer)
-        {
-            var major = buffer.ReadShort();
-            var minor = buffer.ReadShort();
-            Payload = new StartupPayload(major, minor, new());
-
-            if (!Buffer.IsEnd())
-            {
-                while (Buffer.Peek() != 0)
-                {
-                    var key = Buffer.ReadStringUntilNullTerminator();
-                    var value = Buffer.ReadStringUntilNullTerminator();
-                    Payload.Options.Add(key, value);
-                }
-                if (buffer.ReadByte() != 0)
-                    throw new ArgumentException(nameof(Buffer));
-            }
-        }
+            => Payload = StartupCodec.Read(buffer);
 
         public static StartupBuilder Message(string user, string db) => new(user, db);
         public static StartupBuilder Message(string version, string user, string db) => new(version, user, db);
 
-        public record struct StartupPayload(short Major, short Minor, Dictionary<string, string> Options)
+        public record struct StartupPayload(short Major, short Minor, IReadOnlyDictionary<string, string> Options)
         { }
 
         public class StartupBuilder : IMessageBuilder<Startup>
         {
-            private StartupPayload Payload { get; set; }
+            private readonly Dictionary<string, string> options = new();
+            private readonly short major, minor;
 
             internal StartupBuilder(string user, string db)
                 : this("3.0", user, db) { }
 
             internal StartupBuilder(string version, string user, string db)
             {
-                var (major, minor) = (short.Parse(version.Split('.')[0]), short.Parse(version.Split('.')[1]));
-                Payload = new StartupPayload(major, minor, new());
-                Payload.Options.Add("user", user);
-                Payload.Options.Add("database", db);
+                (major, minor) = (short.Parse(version.Split('.')[0]), short.Parse(version.Split('.')[1]));
+                options.Add("user", user);
+                options.Add("database", db);
             }
 
             public StartupBuilder WithOption(string key, string value)
             {
-                Payload.Options.Add(key, value);
+                options.Add(key, value);
                 return this;
             }
 
             public Startup Build()
             {
-                var msg = new Startup(Payload);
+                var msg = new Startup(new StartupPayload(major, minor,
+                    new ReadOnlyDictionary<string, string>(new Dictionary<string, string>(options))));
                 msg.Write();
                 return msg;
             }

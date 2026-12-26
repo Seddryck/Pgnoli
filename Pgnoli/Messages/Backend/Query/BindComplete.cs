@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
@@ -16,21 +16,17 @@ namespace Pgnoli.Messages.Backend.Query
         internal BindComplete()
             : base(Code) { }
 
-        protected override int GetPayloadLength()
-            => 0;
         protected internal override void WritePayload(Buffer buffer) { }
         protected internal override void ReadPayload(Buffer buffer) { }
+
+        public static BindComplete Create()
+            => MessageSerializer.Build(new BindComplete());
 
         public static BindCompleteBuilder Message => new();
 
         public class BindCompleteBuilder : IMessageBuilder<BindComplete>
         {
-            public BindComplete Build()
-            {
-                var msg = new BindComplete();
-                msg.Write();
-                return msg;
-            }
+            public BindComplete Build() => Create();
         }
     }
 }

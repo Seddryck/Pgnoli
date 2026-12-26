@@ -1,0 +1,81 @@
+using Pgnoli.Messages;
+using Pgnoli.Options.DateStyles;
+using Pgnoli.Types.PgTypes;
+using Pgnoli.Types.TypeHandlers;
+using Binary = Pgnoli.Types.TypeHandlers.Binary;
+using Text = Pgnoli.Types.TypeHandlers.Text;
+
+namespace Pgnoli.Types;
+
+/// <summary>Configure a registry before sharing it with readers or writers.</summary>
+public sealed class PgTypeRegistry
+{
+    internal static PgTypeRegistry BuiltIns { get; } = new();
+
+    private sealed record Mapping(PgType Type, Func<IDateStyle, ITypeHandler>? Text, Func<ITypeHandler>? Binary);
+    private readonly Dictionary<int, Mapping> mappings = new();
+    private readonly Dictionary<Type, PgType> defaults = new();
+
+    public PgTypeRegistry()
+    {
+        Register<string>(new Varchar(), _ => new Text.StringTypeHandler(), () => new Binary.StringTypeHandler());
+        Register<char>(new BpChar(), _ => new Text.CharTypeHandler(), () => new Binary.CharTypeHandler());
+        Register<bool>(new Bool(), _ => new Text.BooleanTypeHandler(), () => new Binary.BooleanTypeHandler());
+        Register<short>(new Smallint(), _ => new Text.ShortTypeHandler(), () => new Binary.ShortTypeHandler());
+        Register<int>(new Int(), _ => new Text.IntTypeHandler(), () => new Binary.IntTypeHandler());
+        Register<long>(new Bigint(), _ => new Text.LongTypeHandler(), () => new Binary.LongTypeHandler());
+        Register<float>(new Real(), _ => new Text.SingleTypeHandler(), () => new Binary.SingleTypeHandler());
+        Register<double>(new Float(), _ => new Text.DoubleTypeHandler(), () => new Binary.DoubleTypeHandler());
+        Register<decimal>(new Numeric(), _ => new Text.DecimalTypeHandler(), () => new Binary.DecimalTypeHandler());
+        Register<DateOnly>(new Date(), style => new Text.DateTypeHandler(style), () => new Binary.DateTypeHandler());
+        Register<TimeOnly>(new Time(), style => new Text.TimeTypeHandler(style), () => new Binary.TimeTypeHandler());
+        Register<DateTime>(new Timestamp(), style => new Text.TimestampTypeHandler(style), () => new Binary.TimestampTypeHandler());
+        Register<DateTimeOffset>(new TimestampTz(), style => new Text.TimestampTzTypeHandler(style), () => new Binary.TimestampTzTypeHandler());
+        Register<DateTimeOffset>(new TimeTz(), _ => new Text.TimeTzTypeHandler(), () => new Binary.TimeTzTypeHandler(), defaultForClr: false);
+        Register<TimeSpan>(new Interval(), null, () => new Binary.IntervalTypeHandler());
+        Register<string>(new PgType(25, -1, -1), _ => new Text.StringTypeHandler(),
+            () => new Binary.StringTypeHandler(), defaultForClr: false);
+    }
+
+    public void Register<T>(PgType type, Func<IDateStyle, ITypeHandler>? text,
+        Func<ITypeHandler>? binary, bool defaultForClr = true)
+    {
+        ArgumentNullException.ThrowIfNull(type);
+        if (text is null && binary is null)
+            throw new ArgumentException("At least one handler is required.");
+        if (defaultForClr && defaults.ContainsKey(typeof(T)))
+            throw new ArgumentException($"A default mapping already exists for {typeof(T)}.");
+        if (!mappings.TryAdd(type.DataTypeObjectId, new Mapping(type, text, binary)))
+            throw new ArgumentException($"OID {type.DataTypeObjectId} is already registered.", nameof(type));
+        if (defaultForClr)
+            defaults.Add(typeof(T), type);
+    }
+
+    public PgType GetDefault(Type type)
+        => defaults.TryGetValue(type, out var value) ? value
+            : throw new InvalidCastException($"No default PostgreSQL type for {type}.");
+
+    private Mapping Lookup(int oid)
+        => mappings.TryGetValue(oid, out var mapping) ? mapping
+            : throw new KeyNotFoundException($"Unknown PostgreSQL OID {oid}.");
+
+    public PgType GetTypeByOid(int oid) => Lookup(oid).Type;
+
+    internal PgType ReadMetadata(int oid, short size, int modifier)
+    {
+        var type = GetTypeByOid(oid);
+        return type.TypeModifier == modifier && type.DataTypeSize == size
+            ? type : new PgType(oid, size, modifier);
+    }
+
+    internal ITypeHandler Resolve(int oid, EncodingFormat format, IDateStyle style)
+    {
+        var mapping = Lookup(oid);
+        return format switch
+        {
+            EncodingFormat.Text when mapping.Text != null => mapping.Text(style),
+            EncodingFormat.Binary when mapping.Binary != null => mapping.Binary(),
+            _ => throw new NotSupportedException($"OID {oid} does not support format {format}.")
+        };
+    }
+}

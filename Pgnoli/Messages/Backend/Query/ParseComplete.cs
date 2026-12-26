@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
@@ -16,10 +16,11 @@ namespace Pgnoli.Messages.Backend.Query
         internal ParseComplete()
             : base(Code) { }
 
-        protected override int GetPayloadLength()
-            => 0;
         protected internal override void WritePayload(Buffer buffer) { }
         protected internal override void ReadPayload(Buffer buffer) { }
+
+        public static ParseComplete Create()
+            => MessageSerializer.Build(new ParseComplete());
 
         public static ParseCompleteBuilder Message => new();
 
@@ -28,12 +29,7 @@ namespace Pgnoli.Messages.Backend.Query
             internal ParseCompleteBuilder()
             { }
 
-            public ParseComplete Build()
-            {
-                var msg = new ParseComplete();
-                msg.Write();
-                return msg;
-            }
+            public ParseComplete Build() => Create();
         }
     }
 }

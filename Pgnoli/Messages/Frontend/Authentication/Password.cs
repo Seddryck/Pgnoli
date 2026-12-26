@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
@@ -9,25 +9,27 @@ namespace Pgnoli.Messages.Frontend.Authentication
     public sealed class Password : CodeMessage
     {
         public const char Code = 'p';
-        public PasswordPayload Payload { get; set; }
+        public PasswordPayload Payload { get; private set; }
 
-        internal Password(byte[] bytes)
+        internal Password(ReadOnlySpan<byte> bytes)
             : base(Code, bytes) { }
 
         internal Password(PasswordPayload payload)
             : base(Code) { Payload = payload; }
 
-        protected override int GetPayloadLength()
-            => Payload.Value.Length;
         protected internal override void WritePayload(Buffer buffer)
         {
-            buffer.WriteAsciiStringNullTerminator(Payload.Value);
+            buffer.WriteString(Payload.Value);
+            buffer.WriteByte(0);
         }
 
         protected internal override void ReadPayload(Buffer buffer)
         {
             Payload = new PasswordPayload(buffer.ReadStringUntilNullTerminator());
         }
+
+        public static Password Create(string password)
+            => MessageSerializer.Build(new Password(new PasswordPayload(password)));
 
         public static PasswordBuilder Message(string password) => new(password);
 
@@ -42,12 +44,7 @@ namespace Pgnoli.Messages.Frontend.Authentication
                 Payload = Payload with { Value = value };
             }
 
-            public Password Build()
-            {
-                var msg = new Password(new PasswordPayload());
-                msg.Write();
-                return msg;
-            }
+            public Password Build() => Create(Payload.Value);
         }
     }
 }

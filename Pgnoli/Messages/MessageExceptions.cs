@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
@@ -15,7 +15,7 @@ namespace Pgnoli.Messages
     public class MessageMismatchCodeException : MessageException
     {
         public MessageMismatchCodeException(Type MessageType, char expected, char actual)
-            : base($"When reading a message of type '{MessageType.GetType().Name}', the expected code is '{expected}' but the code is '{actual}'.") { }
+            : base($"When reading a message of type '{MessageType.Name}', the expected code is '{expected}' but the code is '{actual}'.") { }
     }
 
     public class MessageUnexpectedCodeException : MessageException
@@ -27,12 +27,12 @@ namespace Pgnoli.Messages
     public class MessageUnexpectedLengthException : MessageException
     {
         public MessageUnexpectedLengthException(Type MessageType, int expected, int actual)
-            : base($"When reading a message of type '{MessageType.GetType().Name}', the expected length was '{expected}' but the actual length of the buffer is '{actual}'. Buffer length cannot be less than expected legth of the message.") { }
+            : base($"Invalid frame for {MessageType.Name}. Declared length {expected}, available bytes {actual}.") { }
     }
 
     public class MessageNotFullyConsumedException : MessageException
     {
         public MessageNotFullyConsumedException(Type MessageType, int unreadBytes)
-            : base($"When reading a message of type '{MessageType.GetType().Name}', the buffer wasn't read until the end. '{unreadBytes}' were not read.") { }
+            : base($"When reading a message of type '{MessageType.Name}', the buffer wasn't read until the end. '{unreadBytes}' were not read.") { }
     }
 }

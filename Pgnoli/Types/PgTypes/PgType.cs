@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
@@ -6,7 +6,7 @@ using System.Threading.Tasks;
 
 namespace Pgnoli.Types.PgTypes
 {
-    public abstract class PgType
+    public class PgType
     {
         public readonly int DataTypeObjectId;
         public readonly short DataTypeSize;

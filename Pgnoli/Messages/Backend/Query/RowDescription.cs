@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
@@ -16,11 +16,10 @@ namespace Pgnoli.Messages.Backend.Query
         internal RowDescription(RowDescriptionPayload payload)
             : base(Code) { Payload = payload; }
 
-        internal RowDescription(byte[] bytes)
-            : base(Code, bytes) { }
+        private readonly PgTypeRegistry registry = PgTypeRegistry.BuiltIns;
 
-        protected override int GetPayloadLength()
-            => 2 + Payload.Fields.Sum(x => x.Length);
+        internal RowDescription(byte[] bytes, PgTypeRegistry? registry = null)
+            : base(Code, bytes) { this.registry = registry ?? PgTypeRegistry.BuiltIns; }
 
         protected internal override void WritePayload(Buffer buffer)
         {
@@ -41,8 +40,7 @@ namespace Pgnoli.Messages.Backend.Query
         protected internal override void ReadPayload(Buffer buffer)
         {
             var fieldCount = buffer.ReadShort();
-            Payload = new RowDescriptionPayload();
-            var factory = new PgTypeFactory();
+            var fields = new List<FieldDescription>();
             for (int i = 0; i < fieldCount; i++)
             {
                 var field = new FieldDescription()
@@ -50,32 +48,35 @@ namespace Pgnoli.Messages.Backend.Query
                     Name = buffer.ReadStringUntilNullTerminator(),
                     TableObjectId = buffer.ReadInt(),
                     ColumnAttributeNumber = buffer.ReadShort(),
-                    PgType = factory.Instantiate(buffer.ReadInt(), buffer.ReadShort(), buffer.ReadInt()),
+                    PgType = registry.ReadMetadata(buffer.ReadInt(), buffer.ReadShort(), buffer.ReadInt()),
                     FormatCode = (EncodingFormat)buffer.ReadShort(),
                 };
-                Payload.Fields.Add(field);
+                fields.Add(field);
             }
+            Payload = new RowDescriptionPayload(fields.AsReadOnly());
         }
 
         public static RowDescriptionBuilder Message => new();
+        public static RowDescriptionBuilder Using(PgTypeRegistry registry) => new(registry);
 
-        public record struct RowDescriptionPayload(List<FieldDescription> Fields)
+        public record struct RowDescriptionPayload(IReadOnlyList<FieldDescription> Fields)
         {
             public RowDescriptionPayload()
-                : this(new List<FieldDescription>()) { }
+                : this(Array.Empty<FieldDescription>()) { }
         }
 
         public class RowDescriptionBuilder : IMessageBuilder<RowDescription>
         {
-            public RowDescriptionPayload Payload { get; private set; } = new();
-            private FieldDescriptionFactory Factory { get; set; } = new();
+            private readonly List<FieldDescription> fields = new();
+            public RowDescriptionPayload Payload => new(Array.AsReadOnly(fields.ToArray()));
+            private readonly FieldDescriptionFactory factory;
 
-            internal RowDescriptionBuilder()
-                => (Payload, Factory) = (new(), new());
+            internal RowDescriptionBuilder(PgTypeRegistry? registry = null)
+                => factory = new FieldDescriptionFactory(registry);
 
             public RowDescriptionBuilder With(FieldDescription field)
             {
-                Payload.Fields.Add(field);
+                fields.Add(field);
                 return this;
             }
 
@@ -83,7 +84,7 @@ namespace Pgnoli.Messages.Backend.Query
                 => With(typeof(T), name, format);
 
             public RowDescriptionBuilder With(Type type, string name, EncodingFormat format)
-                => With(Factory.Instantiate(type, name, format));
+                => With(factory.Instantiate(type, name, format));
 
             public RowDescription Build()
             {

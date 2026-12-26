@@ -1,4 +1,4 @@
-﻿using Pgnoli.Messages.Frontend.Query;
+using Pgnoli.Messages.Frontend.Query;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -11,17 +11,17 @@ namespace Pgnoli.Messages.Frontend.Handshake
     {
         public const char Code = 'X';
 
-        internal Terminate(byte[] bytes)
+        internal Terminate(ReadOnlySpan<byte> bytes)
             : base(Code, bytes) { }
 
         internal Terminate()
             : base(Code) { }
 
-        protected override int GetPayloadLength()
-            => 0;
-
         protected internal override void WritePayload(Buffer buffer) { }
         protected internal override void ReadPayload(Buffer buffer) { }
+
+        public static Terminate Create()
+            => MessageSerializer.Build(new Terminate());
 
         public static TerminateBuilder Message => new();
         
@@ -30,12 +30,7 @@ namespace Pgnoli.Messages.Frontend.Handshake
             internal TerminateBuilder()
             { }
 
-            public Terminate Build()
-            {
-                var msg = new Terminate();
-                msg.Write();
-                return msg;
-            }
+            public Terminate Build() => Create();
         }
     }
 }

@@ -1,53 +1,28 @@
-﻿using Pgnoli.Options.DateStyles;
 using Pgnoli.Messages.Backend.Query;
-using Pgnoli.Types.TypeHandlers.Binary;
-using Pgnoli.Types.TypeHandlers.Text;
-using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
-using static Pgnoli.Messages.Backend.Query.FieldDescription;
-using Pgnoli.Messages;
+using Pgnoli.Options.DateStyles;
 
-namespace Pgnoli.Types.TypeHandlers
+namespace Pgnoli.Types.TypeHandlers;
+
+public class TypeHandlerFactory
 {
-    public class TypeHandlerFactory
+    private readonly IDateStyle dateStyle;
+    public PgTypeRegistry Registry { get; }
+
+    // Consumer-provided styles can change while the factory itself stays the same.
+    internal readonly record struct DateStyleKey(string Separator, string Date, string Time,
+        string Timestamp, string TimestampTz);
+
+    internal DateStyleKey CurrentDateStyle => new(dateStyle.DateSeparator, dateStyle.DateFormat,
+        dateStyle.TimeFormat, dateStyle.TimestampFormat, dateStyle.TimestampTzFormat);
+
+    public TypeHandlerFactory(IDateStyle dateStyle) : this(dateStyle, new PgTypeRegistry()) { }
+
+    public TypeHandlerFactory(IDateStyle dateStyle, PgTypeRegistry registry)
     {
-        protected Dictionary<EncodingFormat, ITypeHandlerFactory> Factories { get; }
-
-        public TypeHandlerFactory(IDateStyle dateStyle)
-        {
-            Factories = new()
-            {
-                { EncodingFormat.Binary, new BinaryTypeHandlerFactory() },
-                { EncodingFormat.Text, new TextTypeHandlerFactory(dateStyle) }
-            };
-        }
-
-        public ITypeHandler Instantiate(FieldDescription desc)
-        {
-            if (Factories.TryGetValue(desc.FormatCode, out var factory))
-                return desc.PgType.DataTypeObjectId switch
-                {
-                    1043 => factory.Instantiate<string>(),
-                    18 => factory.Instantiate<char>(),
-                    16 => factory.Instantiate<bool>(),
-                    21 => factory.Instantiate<short>(),
-                    23 => factory.Instantiate<int>(),
-                    20 => factory.Instantiate<long>(),
-                    700 => factory.Instantiate<float>(),
-                    701 => factory.Instantiate<double>(),
-                    1700 => factory.Instantiate<decimal>(),
-                    1082 => factory.Instantiate<DateOnly>(),
-                    1083 => factory.Instantiate<TimeOnly>(),
-                    1114 => factory.Instantiate<DateTime>(),
-                    1266 => factory.Instantiate<DateTimeOffset>(),
-                    1186 => factory.Instantiate<TimeSpan>(),
-                    _ => throw new NotImplementedException()
-                };
-            else
-                throw new ArgumentOutOfRangeException();
-        }
+        this.dateStyle = dateStyle ?? throw new ArgumentNullException(nameof(dateStyle));
+        Registry = registry ?? throw new ArgumentNullException(nameof(registry));
     }
+
+    public ITypeHandler Instantiate(FieldDescription desc)
+        => Registry.Resolve(desc.PgType.DataTypeObjectId, desc.FormatCode, dateStyle);
 }

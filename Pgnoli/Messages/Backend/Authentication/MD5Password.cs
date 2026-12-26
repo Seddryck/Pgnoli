@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
@@ -10,7 +10,7 @@ namespace Pgnoli.Messages.Backend.Authentication
     {
         public const char Code = 'R';
 
-        public MD5PasswordPayload Payload { get; set; }
+        public MD5PasswordPayload Payload { get; private set; }
 
         internal MD5Password (byte[] bytes)
             : base(Code, bytes) { }
@@ -18,8 +18,6 @@ namespace Pgnoli.Messages.Backend.Authentication
         internal MD5Password (MD5PasswordPayload payload)
             : base(Code) { Payload = payload; }
 
-        protected override int GetPayloadLength()
-            => 4;
         protected internal override void WritePayload(Buffer buffer)
         {
             buffer.WriteInt(5);
@@ -33,9 +31,19 @@ namespace Pgnoli.Messages.Backend.Authentication
             Payload = new MD5PasswordPayload(buffer.ReadBytes(4));
         }
 
+        public static MD5Password Create(byte[] salt)
+            => MessageSerializer.Build(new MD5Password(new MD5PasswordPayload(salt)));
+
         public static MD5PasswordBuilder Message(byte[] salt) => new(salt);
 
-        public record struct MD5PasswordPayload(byte[] Salt) { }
+        public readonly record struct MD5PasswordPayload
+        {
+            private readonly byte[] salt;
+            public byte[] Salt => salt.ToArray();
+
+            public MD5PasswordPayload(byte[] salt)
+                => this.salt = salt.Length == 4 ? salt.ToArray() : throw new ArgumentException("Expected four salt bytes.", nameof(salt));
+        }
 
         public class MD5PasswordBuilder : IMessageBuilder<MD5Password >
         {
@@ -43,15 +51,10 @@ namespace Pgnoli.Messages.Backend.Authentication
 
             internal MD5PasswordBuilder (byte[] salt)
             {
-                Payload = Payload with { Salt = salt };
+                Payload = new MD5PasswordPayload(salt);
             }
 
-            public MD5Password Build()
-            {
-                var msg = new MD5Password (new MD5PasswordPayload());
-                msg.Write();
-                return msg;
-            }
+            public MD5Password Build() => Create(Payload.Salt);
         }
     }
 }

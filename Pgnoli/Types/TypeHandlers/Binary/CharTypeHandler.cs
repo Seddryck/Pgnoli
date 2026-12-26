@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Runtime.CompilerServices;
@@ -13,6 +13,6 @@ namespace Pgnoli.Types.TypeHandlers.Binary
             => Encoding.UTF8.GetBytes(value.ToString());
 
         public override char Read(ref Buffer buffer)
-            => Convert.ToChar(buffer.ReadByte());
+            => char.Parse(Encoding.UTF8.GetString(buffer.ReadBytes(buffer.ReadInt())));
     }
 }

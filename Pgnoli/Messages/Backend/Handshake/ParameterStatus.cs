@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
@@ -20,12 +20,10 @@ namespace Pgnoli.Messages.Backend.Handshake
         public ParameterStatus(byte[] bytes)
             : base(Code, bytes) { }
 
-        protected override int GetPayloadLength()
-            => Payload.Key.Length + 1 + Payload.Value.Length + 1;
         protected internal override void WritePayload(Buffer buffer)
         {
-            buffer.WriteAsciiStringNullTerminator(Payload.Key);
-            buffer.WriteAsciiStringNullTerminator(Payload.Value);
+            buffer.WriteCString(Payload.Key);
+            buffer.WriteCString(Payload.Value);
         }
 
         protected internal override void ReadPayload(Buffer buffer)
@@ -36,6 +34,9 @@ namespace Pgnoli.Messages.Backend.Handshake
                 Value = buffer.ReadStringUntilNullTerminator(),
             };
         }
+
+        public static ParameterStatus Create(string key, string value)
+            => MessageSerializer.Build(new ParameterStatus(new ParameterStatusPayload(key, value)));
 
         public static ParameterStatusBuilder ServerVersion(string version) => new("server_version", version);
         public static ParameterStatusBuilder ClientEncoding(string client_encoding) => new("client_encoding", client_encoding);
@@ -57,12 +58,7 @@ namespace Pgnoli.Messages.Backend.Handshake
 
            
 
-            public ParameterStatus Build()
-            {
-                var msg = new ParameterStatus(Payload);
-                msg.Write();
-                return msg;
-            }
+            public ParameterStatus Build() => Create(Payload.Key, Payload.Value);
         }
     }
 }

@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
@@ -17,8 +17,6 @@ namespace Pgnoli.Messages.Backend.Authentication
         internal CleartextPassword()
             : base(Code) { }
 
-        protected override int GetPayloadLength()
-            => 4;
         protected internal override void WritePayload(Buffer buffer)
             => buffer.WriteInt(3);
         protected internal override void ReadPayload(Buffer buffer)
@@ -27,6 +25,9 @@ namespace Pgnoli.Messages.Backend.Authentication
                 throw new ArgumentException(nameof(buffer));
         }
 
+        public static CleartextPassword Create()
+            => MessageSerializer.Build(new CleartextPassword());
+
         public static CleartextPasswordBuilder Message => new();
 
         public class CleartextPasswordBuilder : IMessageBuilder<CleartextPassword>
@@ -34,12 +35,7 @@ namespace Pgnoli.Messages.Backend.Authentication
             internal CleartextPasswordBuilder()
             { }
 
-            public CleartextPassword Build()
-            {
-                var msg = new CleartextPassword();
-                msg.Write();
-                return msg;
-            }
+            public CleartextPassword Build() => Create();
         }
     }
 }

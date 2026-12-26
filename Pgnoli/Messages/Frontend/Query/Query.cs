@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Reflection.Metadata;
 using System.Text;
 
@@ -9,27 +9,22 @@ namespace Pgnoli.Messages.Frontend.Query
     {
         public const char Code = 'Q';
 
-        public QueryPayload Payload { get; set; }
+        public QueryPayload Payload { get; private set; }
 
-        internal Query(byte[] bytes)
+        internal Query(ReadOnlySpan<byte> bytes)
             : base(Code, bytes) { }
 
         internal Query(QueryPayload payload)
             : base(Code) { Payload = payload; }
 
-        protected override int GetPayloadLength()
-            => Payload.Sql.Length + 1;
-
         protected internal override void WritePayload(Buffer buffer)
-        {
-            buffer.WriteAsciiStringNullTerminator(Payload.Sql);
-        }
+            => QueryCodec.Write(Payload, buffer);
 
         protected internal override void ReadPayload(Buffer buffer)
-        {
-            var sql = buffer.ReadStringUntilNullTerminator();
-            Payload = new QueryPayload(sql);
-        }
+            => Payload = QueryCodec.Read(buffer);
+
+        public static Query Create(string sql)
+            => MessageSerializer.Build(new Query(new QueryPayload(sql)));
 
         public static QueryBuilder Message(string sql) => new(sql);
 
@@ -45,12 +40,7 @@ namespace Pgnoli.Messages.Frontend.Query
                 Payload = new QueryPayload(sql);
             }
 
-            public Query Build()
-            {
-                var msg = new Query(Payload);
-                msg.Write();
-                return msg;
-            }
+            public Query Build() => Create(Payload.Sql);
         }
     }
 }

@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
@@ -10,16 +10,17 @@ namespace Pgnoli.Messages.Frontend.Query
     {
         public const char Code = 'S';
 
-        internal Sync(byte[] bytes)
+        internal Sync(ReadOnlySpan<byte> bytes)
             : base(Code, bytes) { }
 
         internal Sync()
             : base(Code) { }
 
-        protected override int GetPayloadLength()
-            => 0;
         protected internal override void WritePayload(Buffer buffer) { }
         protected internal override void ReadPayload(Buffer buffer) { }
+
+        public static Sync Create()
+            => MessageSerializer.Build(new Sync());
 
         public static SyncBuilder Message => new();
 
@@ -28,12 +29,7 @@ namespace Pgnoli.Messages.Frontend.Query
             internal SyncBuilder()
             { }
 
-            public Sync Build()
-            {
-                var msg = new Sync();
-                msg.Write();
-                return msg;
-            }
+            public Sync Build() => Create();
         }
     }
 }
