@@ -11,7 +11,7 @@ namespace Pgnoli.Messages.Frontend.Handshake
     {
         public SslRequestPayload Payload { get; private set; }
 
-        internal SslRequest(byte[] bytes)
+        internal SslRequest(ReadOnlySpan<byte> bytes)
             : base(bytes) { }
 
         internal SslRequest(SslRequestPayload payload)
@@ -19,14 +19,14 @@ namespace Pgnoli.Messages.Frontend.Handshake
 
         protected internal override void WritePayload(Buffer buffer)
         {
-            buffer.WriteShort(Payload.EndRequestCode);
             buffer.WriteShort(Payload.StartRequestCode);
+            buffer.WriteShort(Payload.EndRequestCode);
         }
 
         protected internal override void ReadPayload(Buffer buffer)
         {
-            var end = buffer.ReadShort();
             var start = buffer.ReadShort();
+            var end = buffer.ReadShort();
             Payload = new SslRequestPayload();
             if (start != Payload.StartRequestCode || end != Payload.EndRequestCode)
                 throw new ArgumentException(nameof(buffer));
@@ -37,7 +37,7 @@ namespace Pgnoli.Messages.Frontend.Handshake
         public record struct SslRequestPayload()
         {
             public short StartRequestCode { get; private set; } = 1234;
-            public short EndRequestCode { get; private set; } = 5678;
+            public short EndRequestCode { get; private set; } = 5679;
         }
 
         public class SslRequestBuilder : IMessageBuilder<SslRequest>

@@ -17,7 +17,7 @@ namespace Pgnoli.Messages.Frontend.Query
 
         public ExecutePayload Payload { get; private set; }
 
-        internal Execute(byte[] bytes)
+        internal Execute(ReadOnlySpan<byte> bytes)
             : base(Code, bytes) { }
 
         internal Execute(ExecutePayload payload)

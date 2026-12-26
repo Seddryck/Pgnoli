@@ -14,7 +14,7 @@ namespace Pgnoli.Messages.Frontend.Query
 
         public ParsePayload Payload { get; private set; }
 
-        internal Parse(byte[] bytes)
+        internal Parse(ReadOnlySpan<byte> bytes)
             : base(Code, bytes) { }
 
         internal Parse(ParsePayload payload)

@@ -1,38 +1,61 @@
-﻿using Pgnoli.Messages;
-using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
+using System.Diagnostics.CodeAnalysis;
 
-namespace Pgnoli.Messages.Frontend
+namespace Pgnoli.Messages.Frontend;
+
+public class FrontendParser
 {
-    public class FrontendParser
+    public Message Parse(byte[] bytes, int start, out int length)
     {
-        public Message Parse(byte[] bytes, int start, out int length)
-        {
-            var message = Decode(bytes.Skip(start).ToArray());
-            length = message.Read();
+        ArgumentNullException.ThrowIfNull(bytes);
+        var input = bytes.AsSpan(start);
+        if (TryParse(input, out var message, out length))
             return message;
-        }
+        if (input.IsEmpty)
+            throw new BufferEmptyException();
 
-        protected Message Decode(byte[] bytes) 
-        { 
-            var code = Convert.ToChar(bytes[0]);
-            return code switch
-            {
-                '\0'                            => new Handshake.Startup(bytes),
-                Authentication.Password.Code    => new Authentication.Password(bytes),
-                Query.Bind.Code                 => new Query.Bind(bytes),
-                Query.Close.Code                => new Query.Close(bytes),
-                Query.Describe.Code             => new Query.Describe(bytes),
-                Query.Execute.Code              => new Query.Execute(bytes),
-                Query.Parse.Code                => new Query.Parse(bytes),
-                Query.Sync.Code                 => new Query.Sync(bytes),
-                Query.Query.Code                => new Query.Query(bytes),
-                Handshake.Terminate.Code        => new Handshake.Terminate(bytes),
-                _ => throw new MessageUnexpectedCodeException(code, bytes),
-            };
-        }
+        var prefix = input[0] == 0 ? 0 : 1;
+        if (input.Length < prefix + sizeof(int))
+            throw new BufferOverflowException(input.Length, prefix, sizeof(int));
+        throw new MessageUnexpectedLengthException(typeof(Message),
+            System.Buffers.Binary.BinaryPrimitives.ReadInt32BigEndian(input[prefix..]), input.Length - prefix);
+    }
+
+    /// <summary>Returns false with zero consumed bytes for incomplete input. Malformed frames throw.</summary>
+    public bool TryParse(ReadOnlySpan<byte> input, [NotNullWhen(true)] out Message? message, out int consumed)
+    {
+        message = null;
+        consumed = 0;
+        if (input.IsEmpty)
+            return false;
+        int prefix = input[0] == 0 ? 0 : 1;
+        if (!new MessageReader(input).TryGetFrameLength(prefix, out int length))
+            return false;
+
+        var result = DecodeFrame(input[..length]);
+        consumed = result.Read();
+        message = result;
+        return true;
+    }
+
+    protected Message Decode(byte[] bytes) => DecodeFrame(bytes);
+
+    private static Message DecodeFrame(ReadOnlySpan<byte> bytes)
+    {
+        var code = (char)bytes[0];
+        return code switch
+        {
+            '\0' when bytes.Length == 8      => new Handshake.SslRequest(bytes),
+            '\0'                            => new Handshake.Startup(bytes),
+            Authentication.Password.Code    => new Authentication.Password(bytes),
+            Query.Bind.Code                 => new Query.Bind(bytes),
+            Query.Close.Code                => new Query.Close(bytes),
+            Query.Describe.Code             => new Query.Describe(bytes),
+            Query.Execute.Code              => new Query.Execute(bytes),
+            Query.Parse.Code                => new Query.Parse(bytes),
+            Query.Sync.Code                 => new Query.Sync(bytes),
+            Query.Query.Code                => new Query.Query(bytes),
+            Handshake.Terminate.Code        => new Handshake.Terminate(bytes),
+            _ => throw new MessageUnexpectedCodeException(code, bytes.ToArray()),
+        };
     }
 }

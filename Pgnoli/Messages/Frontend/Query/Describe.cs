@@ -12,7 +12,7 @@ namespace Pgnoli.Messages.Frontend.Query
 
         public DescribePayload Payload { get; private set; }
 
-        internal Describe(byte[] bytes)
+        internal Describe(ReadOnlySpan<byte> bytes)
             : base(Code, bytes) { }
 
         internal Describe(DescribePayload payload)

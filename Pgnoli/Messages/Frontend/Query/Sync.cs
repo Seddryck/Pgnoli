@@ -10,7 +10,7 @@ namespace Pgnoli.Messages.Frontend.Query
     {
         public const char Code = 'S';
 
-        internal Sync(byte[] bytes)
+        internal Sync(ReadOnlySpan<byte> bytes)
             : base(Code, bytes) { }
 
         internal Sync()

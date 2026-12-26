@@ -32,3 +32,11 @@ var decoded = rows.Read(first.GetBytes());
 ```
 
 DataRowPayload now holds only Values. Retain the schema and settings separately if you previously accessed them through the payload. The original DataRowBuilder(fields, handlers) still works. For reuse, pass the serializer to DataRowBuilder or use rows.Build directly. Use With(null) or an explicit (object?)null argument to represent a SQL NULL. Handlers receive one length-prefixed non-null field. Custom handlers must support repeated use and custom values should be immutable.
+
+## Reading batched input
+
+FrontendParser.TryParse accepts a ReadOnlySpan<byte>. On success, advance by the consumed byte count, including the optional tag. The message owns only its frame, so the input can immediately be reused. Incomplete input returns false and consumes zero bytes. Keep those bytes and append more input before retrying. Malformed complete messages throw. Parse(byte[], start, out length) remains available for complete messages.
+
+In a server receive loop, set a per-connection limit for pending bytes and a deadline for completing each frame. After every successful parse, discard the consumed prefix and process any buffered remainder. If parsing needs more data, read only within the remaining budget and deadline. Close the connection when either limit is reached or a complete frame is malformed. Retrying unchanged bytes cannot recover from malformed input.
+
+Run `dotnet test Pgnoli.ConsumerTests --filter FullyQualifiedName~BatchAllocationsGrowLinearly --logger "console;verbosity=detailed"` to measure cumulative thread allocations for increasing batch sizes. The measurement excludes input construction.

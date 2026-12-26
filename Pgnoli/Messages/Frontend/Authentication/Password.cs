@@ -11,7 +11,7 @@ namespace Pgnoli.Messages.Frontend.Authentication
         public const char Code = 'p';
         public PasswordPayload Payload { get; private set; }
 
-        internal Password(byte[] bytes)
+        internal Password(ReadOnlySpan<byte> bytes)
             : base(Code, bytes) { }
 
         internal Password(PasswordPayload payload)

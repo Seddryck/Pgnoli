@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
@@ -8,6 +8,18 @@ namespace Pgnoli.Testing
 {
     public class BufferTest
     {
+        [Test]
+        public void FixedBufferRejectsWriteBeforeMovingCursor()
+        {
+            var buffer = new Buffer(new byte[3]);
+            Assert.Throws<BufferOverflowException>(() => buffer.WriteInt(1));
+            Assert.That(buffer.Position, Is.Zero);
+            Assert.That(buffer.GetBytes(), Is.EqualTo(new byte[3]));
+            buffer.WriteShort(42);
+            buffer.WriteByte(3);
+            Assert.That(buffer.IsEnd(), Is.True);
+        }
+
         [Test]
         public void Allocate_Twice_ThrowsException()
         {

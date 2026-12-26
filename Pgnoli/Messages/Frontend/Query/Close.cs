@@ -17,7 +17,7 @@ namespace Pgnoli.Messages.Frontend.Query
 
         public ClosePayload Payload { get; private set; }
 
-        internal Close(byte[] bytes)
+        internal Close(ReadOnlySpan<byte> bytes)
             : base(Code, bytes) { }
 
         internal Close(ClosePayload payload)

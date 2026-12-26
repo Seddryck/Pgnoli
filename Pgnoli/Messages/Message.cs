@@ -12,6 +12,7 @@ public abstract class Message
     public int Length { get; protected internal set; }
 
     protected Message(byte[] bytes) => frame = bytes.ToArray();
+    internal Message(ReadOnlySpan<byte> bytes) => frame = bytes.ToArray();
     protected Message() { }
 
     public byte[] GetBytes()

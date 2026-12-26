@@ -11,7 +11,7 @@ namespace Pgnoli.Messages.Frontend.Handshake
     {
         public const char Code = 'X';
 
-        internal Terminate(byte[] bytes)
+        internal Terminate(ReadOnlySpan<byte> bytes)
             : base(Code, bytes) { }
 
         internal Terminate()

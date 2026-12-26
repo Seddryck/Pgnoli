@@ -14,6 +14,9 @@ namespace Pgnoli.Messages
         public CodeMessage(char messageType, byte[] bytes)
             : base(bytes) { (MessageType) = (messageType); }
 
+        internal CodeMessage(char messageType, ReadOnlySpan<byte> bytes)
+            : base(bytes) => MessageType = messageType;
+
         public CodeMessage(char messageType)
             : base() { (MessageType) = (messageType); }
 

@@ -15,7 +15,7 @@ namespace Pgnoli.Messages.Frontend.Query
 
         public BindPayload Payload { get; private set; }
 
-        internal Bind(byte[] bytes)
+        internal Bind(ReadOnlySpan<byte> bytes)
             : base(Code, bytes) { }
 
         internal Bind(BindPayload payload)

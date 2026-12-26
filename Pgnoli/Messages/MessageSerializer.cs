@@ -1,5 +1,3 @@
-using System.Buffers.Binary;
-
 namespace Pgnoli.Messages;
 
 /// <summary>Frames tagged and untagged messages using the actual encoded payload size.</summary>
@@ -14,15 +12,14 @@ public static class MessageSerializer
 
     internal static byte[] Encode(Message message)
     {
-        var writer = Buffer.CreateWriter();
+        var output = new MessageWriter();
+        var writer = new Buffer(output);
         if (message is CodeMessage tagged)
             writer.WriteAsciiChar(tagged.MessageType);
         var lengthOffset = writer.Position;
         writer.WriteInt(0);
         message.WritePayload(writer);
-        var bytes = writer.GetBytes().AsSpan(0, writer.Position);
-        BinaryPrimitives.WriteInt32BigEndian(bytes[lengthOffset..], writer.Position - lengthOffset);
-        return bytes.ToArray();
+        return output.FinishFrame(lengthOffset);
     }
 
     internal static void Decode(Message message, byte[] frame)
@@ -32,14 +29,14 @@ public static class MessageSerializer
 
         var reader = new Buffer(frame);
         message.ReadPrefix(reader);
-        var length = reader.ReadInt();
         var prefix = message.PrefixLength;
-        if (length < 4 || length > frame.Length - prefix)
-            throw new MessageUnexpectedLengthException(message.GetType(), length, frame.Length - prefix);
-        if (frame.Length > length + prefix)
-            reader.TrimEnd(length + prefix);
+        if (!new MessageReader(frame).TryGetFrameLength(prefix, out int frameLength))
+            throw new MessageUnexpectedLengthException(message.GetType(), reader.ReadInt(), frame.Length - prefix);
+        if (frame.Length > frameLength)
+            reader.TrimEnd(frameLength);
+        reader.Forward(sizeof(int));
 
-        message.Length = length;
+        message.Length = frameLength - prefix;
         message.ReadPayload(reader);
         if (!reader.IsEnd())
             throw new MessageNotFullyConsumedException(message.GetType(), reader.Length - reader.Position);

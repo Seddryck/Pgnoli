@@ -12,7 +12,7 @@ namespace Pgnoli.Messages.Frontend.Handshake
     {
         public StartupPayload Payload { get; private set; }
 
-        internal Startup(byte[] bytes)
+        internal Startup(ReadOnlySpan<byte> bytes)
             : base(bytes) { }
 
         internal Startup(StartupPayload payload)
