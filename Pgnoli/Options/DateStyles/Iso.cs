@@ -11,7 +11,7 @@ namespace Pgnoli.Options.DateStyles
     {
         public string DateSeparator => "-";
         public abstract string DateFormat { get; }
-        public string TimestampFormat => $"{DateFormat} {TimeFormat}";
+        public string TimestampFormat => $"{DateFormat} HH:mm:ss.FFFFFF";
         public string TimestampTzFormat => $"{DateFormat} {TimeFormat}zz";
         public string TimeFormat => $"HH:mm:ss.ffffff";
     }

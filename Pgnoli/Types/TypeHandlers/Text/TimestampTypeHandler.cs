@@ -14,9 +14,8 @@ namespace Pgnoli.Types.TypeHandlers.Text
             : base(dateStyle) { }
 
         protected override string Convert(DateTime value)
-            => value.Millisecond == 0
-                ? value.ToString(DateStyle.TimestampFormat[0..^7], FormatInfo)
-                : value.ToString(DateStyle.TimestampFormat, FormatInfo).TrimEnd('0');
+            => value.ToString(DateStyle.TimestampFormat, FormatInfo);
+
         protected override DateTime Parse(string value)
             => DateTime.Parse(value, FormatInfo);
     }

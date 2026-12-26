@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
@@ -18,19 +18,19 @@ namespace Pgnoli.Options.DateStyles
 
             if (style == "Ingres" && format == string.Empty)
                 format = "US";
-            if (style == "ISO" && format == string.Empty)
+            if (style.Equals("ISO", StringComparison.OrdinalIgnoreCase) && format == string.Empty)
                 format = "MDY";
 
             style = format == string.Empty ? style : $"{style}, {format}";
-            return style switch
+            return style.ToUpperInvariant() switch
             {
-                "German" => new German(),
-                "Posgres" => new Postgres(),
-                "Ingres, European" => new IngresEuropean(),
-                "Ingres, US" => new IngresUS(),
-                "Iso, YMD" => new IsoYMD(),
-                "Iso, DMY" => new IsoDMY(),
-                "Iso, MDY" => new IsoMDY(),
+                "GERMAN" => new German(),
+                "POSTGRES" => new Postgres(),
+                "INGRES, EUROPEAN" => new IngresEuropean(),
+                "INGRES, US" => new IngresUS(),
+                "ISO, YMD" => new IsoYMD(),
+                "ISO, DMY" => new IsoDMY(),
+                "ISO, MDY" => new IsoMDY(),
                 _ => throw new NotImplementedException()
             };
         }

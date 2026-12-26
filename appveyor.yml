@@ -27,6 +27,8 @@ build_script:
 test_script:
 - pwsh: |
     $ErrorActionPreference = "Stop"
+    dotnet test Pgnoli.ConsumerTests -c Release --no-build --nologo
+    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
     dotnet test Pgnoli.Testing -c Release /p:CollectCoverage=true /p:CoverletOutputFormat=opencover /p:Threshold=10 /p:ThresholdType=line /p:CoverletOutput=../.coverage/coverage.Pgnoli.xml --test-adapter-path:. --logger:Appveyor --no-build --nologo
     if($LastExitCode -ne 0) { $host.SetShouldExit($LastExitCode )  }
 

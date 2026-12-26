@@ -49,34 +49,36 @@ Pgnoli is a .NET assembly and can be installed as a package next to your project
 dotnet add package Pgnoli
 ```
 
-When receiving a message from the client your solution can use the `FrontendParser` class to deserialize the message contained in an array of bytes.
+The public API supports a server receiving frontend messages and building backend responses. The general backend parser remains internal. The [consumer tests](Pgnoli.ConsumerTests/QuickstartTest.cs) exercise these examples using only the public API.
+
+```csharp
+using Pgnoli.Messages;
+using Pgnoli.Messages.Backend.Handshake;
+using Pgnoli.Messages.Backend.Query;
+using Pgnoli.Messages.Frontend;
+using Pgnoli.Messages.Frontend.Query;
+using Pgnoli.Options.DateStyles;
+using Pgnoli.Types.TypeHandlers;
+```
+
+Given a byte array `bytes` containing a complete frontend message, parse the first message and use `consumed` to advance to the next one.
 
 ```csharp
 var parser = new FrontendParser();
-var msg = parser.Parse(bytes);
+var message = parser.Parse(bytes, 0, out var consumed);
+if (message is Query query)
+    Console.WriteLine(query.Payload.Sql);
 ```
 
-The parser returns a strongly typed message implementing the interface `IMessage`. Most of the messages inherits from the class `CodeMessage` exposing a property Code of one char.
-
-Once the message is parsed, you can access its payload, using the property `Payload`. The content of the payload depends of the message class, i.e. for a [Query message](https://www.postgresql.org/docs/current/protocol-message-formats.html), the payload contains the SQL query.
+Build a result with one integer column. Send `schema.GetBytes()` before `row.GetBytes()`.
 
 ```csharp
-var queryMsg = msg as Query;
-Console.WriteLine(queryMsh.Sql);
+var schema = RowDescription.Message.With<int>("n", EncodingFormat.Binary).Build();
+var style = new DateStyleFactory().Instantiate("ISO, YMD");
+var handlers = new TypeHandlerFactory(style);
+var row = new DataRow.DataRowBuilder(schema.Payload.Fields.ToArray(), handlers)
+    .With(42)
+    .Build();
 ```
 
-To create a message, you can use the static methods offered by the class implementing these messages. These methods depends of the messages, i.e. to create a message `ReadyForQuery`, you can use the static method `Idle`.
-To effectively get your message you should call the `Build()` method.
-
-```csharp
-var msg = ReadyForQuery.Idle.Build();
-```
-
-Some messages accept optional informations. You can communicate them with the help of `With(...)` functions. i.e. the message `Bind` can create messages for named and unnamed portals but also accept the different parameters and how the result should be serialized. This last element can be defined with the methods `WithAllResultsAsText()` or `WithAllResultsAsBinary()` or for each column of the result, we can define the encoding by chaining the calls to `WithResultFormat(...)`.
-
-```csharp
-var msg = Bind.Portal("destination", "source").WithAllResultsAsBinary().Build();
-```
-
-The handling of the encoding in both text and binary formats is done with the classes from the `TypeHandlers` namespace.
-However in most cases, you won't need them as the handling is directly managed within the class implementing the messages.
+Use `ReadyForQuery.Idle.Build().GetBytes()` when the server is ready for another query. See [message ownership and type registration](docs/design.md) for more details.
