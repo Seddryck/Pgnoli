@@ -1,7 +1,6 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
 	<ItemGroup>
-	  <None Remove="coverage.net6.0.opencover.xml" />
-	  <None Remove="coverage.net7.0.opencover.xml" />
+	  <None Remove="coverage.*.opencover.xml" />
 	  <None Remove="Resources\Backend\Query\CloseComplete\Default.txt" />
 	  <None Remove="Resources\Backend\Query\CommandComplete\SelectRowCount.txt" />
 	  <None Remove="Resources\Backend\Query\BindComplete\Default.txt" />

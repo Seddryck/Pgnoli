@@ -43,11 +43,16 @@ Postgresql wire protocol is actually a general purpose Layer-7 application proto
 
 ## Quickstart
 
-Pgnoli is a .NET assembly and can be installed as a package next to your project with the help of `Nuget CLI` or `dotnet.exe` 
+The Pgnoli NuGet package includes assemblies for .NET 6, 7, 8, 9, 10 and 11.
+Run this command in your project directory to install it.
 
 ```bash
 dotnet add package Pgnoli
 ```
+
+To build Pgnoli from source, use the .NET 11 SDK. To run both test suites on
+every target, install the .NET 6 through 11 runtimes and run `dotnet test Pgnoli.sln`.
+To test a single target, run a command such as `dotnet test Pgnoli.sln -f net8.0`.
 
 The public API supports a server receiving frontend messages and building backend responses. The general backend parser remains internal. The [consumer tests](Pgnoli.ConsumerTests/QuickstartTest.cs) exercise these examples using only the public API.
 
