@@ -17,8 +17,6 @@ namespace Pgnoli.Messages.Frontend.Authentication
         internal Password(PasswordPayload payload)
             : base(Code) { Payload = payload; }
 
-        protected override int GetPayloadLength()
-            => StringEncoding.GetByteCount(Payload.Value) + 1;
         protected internal override void WritePayload(Buffer buffer)
         {
             buffer.WriteString(Payload.Value);

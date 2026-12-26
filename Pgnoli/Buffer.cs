@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Buffers.Binary;
 using System.Collections.Generic;
 using System.Drawing;
@@ -22,6 +22,22 @@ namespace Pgnoli
 
         public Buffer()
         { }
+
+        private bool growable;
+        internal static Buffer CreateWriter() => new(new byte[128]) { growable = true };
+
+        private void EnsureCapacity(int size)
+        {
+            if (Bytes is null)
+                throw new BufferNotAllocatedException();
+            if (size <= Length - Position)
+                return;
+            if (!growable)
+                throw new BufferOverflowException(Length, Position, size);
+            var bytes = Bytes;
+            Array.Resize(ref bytes, Math.Max(checked(Position + size), Length * 2));
+            Bytes = bytes;
+        }
 
         public void Allocate(int length)
         {
@@ -122,14 +138,9 @@ namespace Pgnoli
 
         public string ReadStringUntilNullTerminator()
         {
-            var sb = new StringBuilder();
-            var c = Convert.ToChar(ReadByte());
-            while (c != '\0')
-            {
-                sb.Append(c);
-                c = Convert.ToChar(ReadByte());
-            }
-            return sb.ToString();
+            var start = Position;
+            while (ReadByte() != 0) { }
+            return StringEncoding.GetString(GetBytes(), start, Position - start - 1);
         }
 
         public string ReadFixedSizeString(int size)
@@ -160,95 +171,59 @@ namespace Pgnoli
 
         public void WriteByte(byte value)
         {
-            if (Bytes is null)
-                throw new BufferNotAllocatedException();
-
-            if (Position >= Length)
-                throw new BufferOverflowException(Length, Position, 1);
-
-            Bytes[Position++] = value;
+            EnsureCapacity(1);
+            Bytes![Position++] = value;
         }
 
         public void WriteAsciiChar(char value)
         {
-            if (Bytes is null)
-                throw new BufferNotAllocatedException();
-
             if (!char.IsAscii(value))
                 throw new BufferUnexpectedCharException(value);
-
             WriteByte((byte)value);
         }
 
         public void WriteAsciiStringNullTerminator(string value)
         {
-            if (Bytes is null)
-                throw new BufferNotAllocatedException();
-
-            if (value.Length > Length - Position + 1)
-                throw new BufferOverflowException(Length, Position, value.Length);
-
-            foreach (var c in value)
-                WriteAsciiChar(c);
+            EnsureCapacity(value.Length + 1);
+            WriteFixedSizeString(value);
             WriteByte(0);
         }
 
         public void WriteFixedSizeString(string value)
         {
-            if (Bytes is null)
-                throw new BufferNotAllocatedException();
-
-            if (value.Length > Length - Position + 1)
-                throw new BufferOverflowException(Length, Position, value.Length);
-
+            EnsureCapacity(value.Length);
             foreach (var c in value)
                 WriteAsciiChar(c);
         }
 
-        public void WriteString(string value)
+        internal void WriteCString(string value)
         {
-            if (Bytes is null)
-                throw new BufferNotAllocatedException();
-
-            var length = StringEncoding.GetByteCount(value);
-            if (length > Length - Position + 1)
-                throw new BufferOverflowException(Length, Position, length);
-
-            StringEncoding.GetBytes(value).CopyTo(Bytes, Position);
-            Position += length;
+            WriteString(value);
+            WriteByte(0);
         }
 
-        public void WriteShort(short value)
-            => WriteNumeric(value);
+        public void WriteString(string value)
+        {
+            EnsureCapacity(StringEncoding.GetByteCount(value));
+            Position += StringEncoding.GetBytes(value, Bytes.AsSpan(Position));
+        }
 
-        public void WriteInt(int value)
-            => WriteNumeric(value);
-
-        internal void WriteLong(long value)
-            => WriteNumeric(value);
+        public void WriteShort(short value) => WriteNumeric(value);
+        public void WriteInt(int value) => WriteNumeric(value);
+        internal void WriteLong(long value) => WriteNumeric(value);
 
         protected void WriteNumeric<T>(T value)
         {
-            if (Bytes is null)
-                throw new BufferNotAllocatedException();
-
             var size = Unsafe.SizeOf<T>();
-            if (size > Length - Position + 1)
-                throw new BufferOverflowException(Length, Position, size);
-
-            Unsafe.WriteUnaligned(ref Bytes[Position], ApplyEndianness(value));
+            EnsureCapacity(size);
+            Unsafe.WriteUnaligned(ref Bytes![Position], ApplyEndianness(value));
             Position += size;
         }
 
         public void WriteBytes(byte[] bytes)
         {
-            if (Bytes is null)
-                throw new BufferNotAllocatedException();
-
-            if (bytes.Length > Length - Position + 1)
-                throw new BufferOverflowException(Length, Position, bytes.Length);
-
-            bytes.CopyTo(Bytes, Position);
+            EnsureCapacity(bytes.Length);
+            bytes.CopyTo(Bytes!, Position);
             Position += bytes.Length;
         }
     }

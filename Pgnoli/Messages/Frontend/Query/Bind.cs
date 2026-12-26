@@ -21,24 +21,10 @@ namespace Pgnoli.Messages.Frontend.Query
         internal Bind(BindPayload payload)
             : base(Code) { Payload = payload; }
 
-        protected override int GetPayloadLength()
-            => Payload.Destination.Length + 1 + Payload.Source.Length + 1
-                    + 2 * GetFormatValue() + 4
-                    + 4 * Payload.Parameters.Count + Payload.Parameters.Sum(x => Math.Max(x.Length, 0))
-                    + 2 + 2 * Payload.ResultsFormat.Length
-               ;
-
-        private int GetFormatValue()
-            => Payload.Parameters.All(x => x.EncodingFormat == EncodingFormat.Text)
-                ? 0
-                : Payload.Parameters.All(x => x.EncodingFormat == EncodingFormat.Binary)
-                    ? 1
-                    : Payload.Parameters.Count;
-
         protected internal override void WritePayload(Buffer buffer)
         {
-            buffer.WriteAsciiStringNullTerminator(Payload.Destination);
-            buffer.WriteAsciiStringNullTerminator(Payload.Source);
+            buffer.WriteCString(Payload.Destination);
+            buffer.WriteCString(Payload.Source);
             if (Payload.Parameters.All(x => x.EncodingFormat == EncodingFormat.Text))
                 buffer.WriteShort(0);
             else if (Payload.Parameters.All(x => x.EncodingFormat == EncodingFormat.Binary))

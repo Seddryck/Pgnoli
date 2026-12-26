@@ -27,7 +27,7 @@ namespace Pgnoli.Messages.Backend.Query
         /// Add name length, plus 1 for null terminator '\0'
         /// </remarks>
         public readonly int Length
-            => 18 + Name.Length + 1;
+            => 18 + Encoding.UTF8.GetByteCount(Name) + 1;
 
         public static FieldDescription Varchar(string name, EncodingFormat format)
             => new(name, 0, 0, PgTypeRegistry.BuiltIns.GetDefault(typeof(string)), format);

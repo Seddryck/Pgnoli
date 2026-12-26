@@ -1,4 +1,4 @@
-﻿using Pgnoli.Messages.Frontend.Query;
+using Pgnoli.Messages.Frontend.Query;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -16,9 +16,6 @@ namespace Pgnoli.Messages.Frontend.Handshake
 
         internal SslRequest(SslRequestPayload payload)
             : base() { Payload = payload; }
-
-        protected override int GetPayloadLength()
-            => 4;
 
         protected internal override void WritePayload(Buffer buffer)
         {

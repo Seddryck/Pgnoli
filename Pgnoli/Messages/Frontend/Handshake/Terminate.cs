@@ -1,4 +1,4 @@
-﻿using Pgnoli.Messages.Frontend.Query;
+using Pgnoli.Messages.Frontend.Query;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -16,9 +16,6 @@ namespace Pgnoli.Messages.Frontend.Handshake
 
         internal Terminate()
             : base(Code) { }
-
-        protected override int GetPayloadLength()
-            => 0;
 
         protected internal override void WritePayload(Buffer buffer) { }
         protected internal override void ReadPayload(Buffer buffer) { }

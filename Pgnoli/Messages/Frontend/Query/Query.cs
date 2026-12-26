@@ -17,19 +17,11 @@ namespace Pgnoli.Messages.Frontend.Query
         internal Query(QueryPayload payload)
             : base(Code) { Payload = payload; }
 
-        protected override int GetPayloadLength()
-            => Payload.Sql.Length + 1;
-
         protected internal override void WritePayload(Buffer buffer)
-        {
-            buffer.WriteAsciiStringNullTerminator(Payload.Sql);
-        }
+            => QueryCodec.Write(Payload, buffer);
 
         protected internal override void ReadPayload(Buffer buffer)
-        {
-            var sql = buffer.ReadStringUntilNullTerminator();
-            Payload = new QueryPayload(sql);
-        }
+            => Payload = QueryCodec.Read(buffer);
 
         public static QueryBuilder Message(string sql) => new(sql);
 

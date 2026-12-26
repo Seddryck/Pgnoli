@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Data.Common;
 using System.Linq;
@@ -23,13 +23,10 @@ namespace Pgnoli.Messages.Frontend.Query
         internal Close(ClosePayload payload)
             : base(Code) { Payload = payload; }
 
-        protected override int GetPayloadLength()
-            => 1 + Payload.Name.Length + 1;
-
         protected internal override void WritePayload(Buffer buffer)
         {
             buffer.WriteAsciiChar(Payload.PortalType == PortalType.PreparedStatement ? 'S' : 'P');
-            buffer.WriteAsciiStringNullTerminator(Payload.Name);
+            buffer.WriteCString(Payload.Name);
         }
 
         protected internal override void ReadPayload(Buffer buffer)

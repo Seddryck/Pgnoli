@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection.Emit;
@@ -19,11 +19,9 @@ namespace Pgnoli.Messages.Backend.Query
         internal CommandComplete(CommandCompletePayload payload)
             : base(Code) { Payload = payload; }
 
-        protected override int GetPayloadLength()
-            => Payload.Label.Length + 1;
         protected internal override void WritePayload(Buffer buffer)
         {
-            buffer.WriteAsciiStringNullTerminator(Payload.Label);
+            buffer.WriteCString(Payload.Label);
         }
 
         protected internal override void ReadPayload(Buffer buffer)

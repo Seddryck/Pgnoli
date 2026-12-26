@@ -16,13 +16,6 @@ namespace Pgnoli.Messages.Backend.Query
         internal ErrorResponse(byte[] bytes)
             : base(Code, bytes) { }
 
-        protected override int GetPayloadLength()
-            => 1 + Enum.GetName(typeof(ErrorSeverity), Payload.Severity)!.Length + 1 +
-                1 + Payload.SqlState.Length + 1 +
-                1 + Payload.Message.Length + 1 +
-                Payload.OptionalMessages.Sum(x => 1 + x.Value.Length + 1) +
-                1;
-
         protected internal override void WritePayload(Buffer buffer)
         {
             foreach (var item in Payload.OptionalMessages

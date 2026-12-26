@@ -21,9 +21,6 @@ namespace Pgnoli.Messages.Backend.Query
         internal RowDescription(byte[] bytes, PgTypeRegistry? registry = null)
             : base(Code, bytes) { this.registry = registry ?? PgTypeRegistry.BuiltIns; }
 
-        protected override int GetPayloadLength()
-            => 2 + Payload.Fields.Sum(x => x.Length);
-
         protected internal override void WritePayload(Buffer buffer)
         {
             buffer.WriteShort((short)Payload.Fields.Count);

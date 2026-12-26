@@ -19,9 +19,6 @@ namespace Pgnoli.Messages.Backend.Query
         internal ParameterDescription(byte[] bytes)
             : base(Code, bytes) { }
 
-        protected override int GetPayloadLength()
-            => 2 + Payload.ParameterTypes.Count * 4;
-
         protected internal override void WritePayload(Buffer buffer)
         {
             buffer.WriteShort((short)Payload.ParameterTypes.Count);

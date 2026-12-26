@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
@@ -17,8 +17,6 @@ namespace Pgnoli.Messages.Backend.Authentication
         public Ok()
             : base(Code) { }
 
-        protected override int GetPayloadLength()
-            => 4;
         protected internal override void WritePayload(Buffer buffer)
             => buffer.WriteInt(0);
         protected internal override void ReadPayload(Buffer buffer)

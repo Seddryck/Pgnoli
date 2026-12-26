@@ -15,3 +15,7 @@ Builders are reusable. Each Build captures its own state. Treat a built or parse
 Configure a PgTypeRegistry before passing it to RowDescription.Using(registry) and new TypeHandlerFactory(style, registry). Register<T> takes metadata, a text handler factory receiving the date style, and a binary handler factory. Pass null for an unsupported format. Use defaultForClr: false to add another OID for an existing CLR type. Explicit field types always select by OID and format. The previous protected dictionary of factories is replaced by constructor injection of the registry.
 
 Duplicate OIDs and duplicate CLR defaults throw ArgumentException. Unknown OIDs throw KeyNotFoundException. Unsupported formats throw NotSupportedException. A CLR type without a default raises InvalidCastException.
+
+## Framing and serialization
+
+Build() and GetBytes() continue to produce complete frames. MessageSerializer.Serialize(message) writes a fresh frame from the payload. Length includes the four-byte wire length and excludes any message tag. Read() remains available for byte-array constructors and returns the total consumed byte count, including the tag. Repeated calls leave the decoded message unchanged. Message subclasses can still override GetPayloadLength, but serialization measures the actual output and no longer calls that hook. Custom subclasses should use the buffer passed to their payload methods in place of the old protected Buffer property.

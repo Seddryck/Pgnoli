@@ -1,62 +1,54 @@
-using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Linq.Expressions;
 using System.Text;
-using System.Threading.Tasks;
 
-namespace Pgnoli.Messages
+namespace Pgnoli.Messages;
+
+public abstract class Message
 {
-    public abstract class Message
+    private byte[]? frame;
+    private bool decoded;
+    protected Encoding StringEncoding { get; } = Encoding.UTF8;
+
+    /// <summary>Wire length including its four bytes, excluding the optional tag.</summary>
+    public int Length { get; protected internal set; }
+
+    protected Message(byte[] bytes) => frame = bytes.ToArray();
+    protected Message() { }
+
+    public byte[] GetBytes()
     {
-        protected Buffer Buffer { get; }
-
-        protected Encoding StringEncoding { get; } = Encoding.UTF8;
-
-        public int Length { get; protected set; }
-
-        public Message(byte[] bytes)
-            => (Buffer) = (new Buffer(bytes.ToArray()));
-
-        public Message()
-            => (Buffer) = new Buffer();
-
-        public byte[] GetBytes()
-            => Buffer.GetBytes().ToArray();
-
-        protected abstract int GetPayloadLength();
-        internal virtual byte[] Write()
-        {
-            Buffer.Allocate(4 + GetPayloadLength());
-            Buffer.WriteInt(4 + GetPayloadLength());
-            WritePayload(Buffer);
-            return Buffer.GetBytes();
-        }
-        protected internal abstract void WritePayload(Buffer buffer);
-
-        public virtual int Read()
-        {
-            if (Buffer.Length == 0)
-                throw new BufferEmptyException();
-
-            Buffer.Reset();
-
-            ReadPrefix(Buffer);
-
-            Length = Buffer.ReadInt();
-            if (Buffer.Length < Length + PrefixLength)
-                throw new MessageUnexpectedLengthException(this.GetType(), Buffer.Length, Length);
-            else if (Buffer.Length > Length + PrefixLength)
-                Buffer.TrimEnd(Length + PrefixLength);
-
-            ReadPayload(Buffer);
-
-            if (!Buffer.IsEnd())
-                throw new MessageNotFullyConsumedException(this.GetType(), Buffer.Length - Buffer.Position);
-            return Length + PrefixLength;
-        }
-        protected internal abstract void ReadPayload(Buffer buffer);
-        protected internal virtual void ReadPrefix(Buffer buffer) { }
-        protected internal virtual int PrefixLength => 0;
+        if (frame == null)
+            Write();
+        return frame!.ToArray();
     }
+
+    // Compatibility hook for existing subclasses. Framing uses actual bytes written.
+    protected virtual int GetPayloadLength() => Length - 4;
+
+    internal void Write()
+    {
+        frame = MessageSerializer.Encode(this);
+        Length = frame.Length - PrefixLength;
+        decoded = true;
+    }
+
+    /// <summary>Decode a byte-array constructor once. Repeating Read returns the same consumed count.</summary>
+    public virtual int Read()
+    {
+        if (frame == null)
+            Write();
+        if (!decoded)
+        {
+            MessageSerializer.Decode(this, frame!);
+            var count = Length + PrefixLength;
+            if (frame!.Length != count)
+                frame = frame[..count];
+            decoded = true;
+        }
+        return Length + PrefixLength;
+    }
+
+    protected internal abstract void WritePayload(Buffer buffer);
+    protected internal abstract void ReadPayload(Buffer buffer);
+    protected internal virtual void ReadPrefix(Buffer buffer) { }
+    protected internal virtual int PrefixLength => 0;
 }

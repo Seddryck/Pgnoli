@@ -20,12 +20,10 @@ namespace Pgnoli.Messages.Frontend.Query
         internal Parse(ParsePayload payload)
             : base(Code) { Payload = payload; }
 
-        protected override int GetPayloadLength()
-            => Payload.Name.Length + 1 + Payload.Sql.Length + 1 + 2 + (Payload.ParameterCount * 4);
         protected internal override void WritePayload(Buffer buffer)
         {
-            buffer.WriteAsciiStringNullTerminator(Payload.Name);
-            buffer.WriteAsciiStringNullTerminator(Payload.Sql);
+            buffer.WriteCString(Payload.Name);
+            buffer.WriteCString(Payload.Sql);
             buffer.WriteShort(Payload.ParameterCount);
             foreach (var type in Payload.ParameterTypes)
                 buffer.WriteInt(type);

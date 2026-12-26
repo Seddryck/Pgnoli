@@ -18,43 +18,11 @@ namespace Pgnoli.Messages.Frontend.Handshake
         internal Startup(StartupPayload payload)
             : base() { Payload = payload; }
 
-        protected override int GetPayloadLength()
-            => 2 + 2
-                    + Payload.Options.Keys.Select(x => x.Length + 1).Sum()
-                    + Payload.Options.Values.Select(x => x.Length + 1).Sum()
-                + 1;
-
         protected internal override void WritePayload(Buffer buffer)
-        {
-            buffer.WriteShort(Payload.Major);
-            buffer.WriteShort(Payload.Minor);
-            foreach (var option in Payload.Options)
-            {
-                buffer.WriteAsciiStringNullTerminator(option.Key);
-                buffer.WriteAsciiStringNullTerminator(option.Value);
-            }
-            buffer.WriteByte(0);
-        }
+            => StartupCodec.Write(Payload, buffer);
 
         protected internal override void ReadPayload(Buffer buffer)
-        {
-            var major = buffer.ReadShort();
-            var minor = buffer.ReadShort();
-            var options = new Dictionary<string, string>();
-
-            if (!Buffer.IsEnd())
-            {
-                while (Buffer.Peek() != 0)
-                {
-                    var key = Buffer.ReadStringUntilNullTerminator();
-                    var value = Buffer.ReadStringUntilNullTerminator();
-                    options.Add(key, value);
-                }
-                if (buffer.ReadByte() != 0)
-                    throw new ArgumentException(nameof(Buffer));
-            }
-            Payload = new StartupPayload(major, minor, new ReadOnlyDictionary<string, string>(options));
-        }
+            => Payload = StartupCodec.Read(buffer);
 
         public static StartupBuilder Message(string user, string db) => new(user, db);
         public static StartupBuilder Message(string version, string user, string db) => new(version, user, db);

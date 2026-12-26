@@ -18,8 +18,6 @@ namespace Pgnoli.Messages.Backend.Authentication
         internal MD5Password (MD5PasswordPayload payload)
             : base(Code) { Payload = payload; }
 
-        protected override int GetPayloadLength()
-            => 8;
         protected internal override void WritePayload(Buffer buffer)
         {
             buffer.WriteInt(5);

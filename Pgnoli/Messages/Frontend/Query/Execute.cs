@@ -23,12 +23,9 @@ namespace Pgnoli.Messages.Frontend.Query
         internal Execute(ExecutePayload payload)
             : base(Code) { Payload = payload; }
 
-        protected override int GetPayloadLength()
-            => Payload.Name.Length + 1 + 4;
-
         protected internal override void WritePayload(Buffer buffer)
         {
-            buffer.WriteAsciiStringNullTerminator(Payload.Name);
+            buffer.WriteCString(Payload.Name);
             buffer.WriteInt(Payload.MaxRowCount);
         }
 

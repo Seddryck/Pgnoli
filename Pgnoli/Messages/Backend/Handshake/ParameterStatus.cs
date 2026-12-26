@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
@@ -20,12 +20,10 @@ namespace Pgnoli.Messages.Backend.Handshake
         public ParameterStatus(byte[] bytes)
             : base(Code, bytes) { }
 
-        protected override int GetPayloadLength()
-            => Payload.Key.Length + 1 + Payload.Value.Length + 1;
         protected internal override void WritePayload(Buffer buffer)
         {
-            buffer.WriteAsciiStringNullTerminator(Payload.Key);
-            buffer.WriteAsciiStringNullTerminator(Payload.Value);
+            buffer.WriteCString(Payload.Key);
+            buffer.WriteCString(Payload.Value);
         }
 
         protected internal override void ReadPayload(Buffer buffer)

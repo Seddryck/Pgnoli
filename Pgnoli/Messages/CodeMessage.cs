@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Linq.Expressions;
@@ -16,15 +16,6 @@ namespace Pgnoli.Messages
 
         public CodeMessage(char messageType)
             : base() { (MessageType) = (messageType); }
-
-        internal override byte[] Write()
-        {
-            Buffer.Allocate(1 + 4 + GetPayloadLength());
-            Buffer.WriteAsciiChar(MessageType);
-            Buffer.WriteInt(4 + GetPayloadLength());
-            WritePayload(Buffer);
-            return Buffer.GetBytes();
-        }
 
         protected internal override void ReadPrefix(Buffer buffer)
         {
