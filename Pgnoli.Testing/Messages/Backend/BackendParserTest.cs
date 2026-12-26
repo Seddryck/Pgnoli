@@ -21,6 +21,37 @@ namespace Pgnoli.Testing.Messages.Backend
             public TypeHandlerFactory TypeHandlerFactory => new (new IsoYMD());
         }
 
+        private sealed class MutableDateStyle : IDateStyle
+        {
+            public string DateSeparator => "/";
+            public string DateFormat { get; set; } = "MM/dd/yyyy";
+            public string TimeFormat => "HH:mm:ss";
+            public string TimestampFormat => $"{DateFormat} {TimeFormat}";
+            public string TimestampTzFormat => $"{TimestampFormat}zzz";
+        }
+
+        private sealed class DateContext : IMessageContext
+        {
+            public FieldDescription[] FieldDescriptions { get; } = new[] { FieldDescription.Date("day", EncodingFormat.Text) };
+            public TypeHandlerFactory TypeHandlerFactory { get; }
+
+            public DateContext(IDateStyle style) => TypeHandlerFactory = new TypeHandlerFactory(style);
+        }
+
+        [Test]
+        public void RebuildsHandlersWhenTheSameDateStyleChanges()
+        {
+            var style = new MutableDateStyle();
+            var parser = new BackendParser(new DateContext(style));
+            // One text column containing 02/03/2024.
+            var bytes = Convert.FromHexString("440000001400010000000A30322F30332F32303234");
+            var first = (DataRow)parser.Parse(bytes);
+            style.DateFormat = "dd/MM/yyyy";
+            var second = (DataRow)parser.Parse(bytes);
+            Assert.That(first.Payload.Values.Single(), Is.EqualTo(new DateOnly(2024, 2, 3)));
+            Assert.That(second.Payload.Values.Single(), Is.EqualTo(new DateOnly(2024, 3, 2)));
+        }
+
         [Test]
         [TestCase("Backend.Query.BindComplete.Default", typeof(BindComplete))]
         [TestCase("Backend.Query.CloseComplete.Default", typeof(CloseComplete))]

@@ -11,6 +11,17 @@ namespace Pgnoli.Messages.Backend
     {
         private readonly IMessageContext Context;
 
+        private Query.DataRowSerializer? rows;
+
+        private Query.DataRowSerializer GetRowSerializer()
+        {
+            var fields = Context.FieldDescriptions;
+            var settings = Context.TypeHandlerFactory;
+            if (rows == null || !rows.Matches(fields, settings))
+                rows = new Query.DataRowSerializer(fields, settings);
+            return rows;
+        }
+
         public BackendParser(IMessageContext context)
             => Context = context;
 
@@ -35,7 +46,7 @@ namespace Pgnoli.Messages.Backend
                 Query.BindComplete.Code                 => new Query.BindComplete(bytes),
                 Query.CloseComplete.Code                => new Query.CloseComplete(bytes),
                 Query.CommandComplete.Code              => new Query.CommandComplete(bytes),
-                Query.DataRow.Code                      => new Query.DataRow(bytes, Context.FieldDescriptions, Context.TypeHandlerFactory),
+                Query.DataRow.Code                      => new Query.DataRow(bytes, GetRowSerializer()),
                 Query.ErrorResponse.Code                => new Query.ErrorResponse(bytes),
                 Query.ParseComplete.Code                => new Query.ParseComplete(bytes),
                 Query.RowDescription.Code               => new Query.RowDescription(bytes, Context.TypeHandlerFactory.Registry),

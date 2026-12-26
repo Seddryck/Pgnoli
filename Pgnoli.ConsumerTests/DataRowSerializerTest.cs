@@ -1,0 +1,77 @@
+using NUnit.Framework;
+using Pgnoli.Messages;
+using Pgnoli.Messages.Backend.Query;
+using Pgnoli.Options.DateStyles;
+using Pgnoli.Types;
+using Pgnoli.Types.PgTypes;
+using Pgnoli.Types.TypeHandlers;
+
+namespace Pgnoli.ConsumerTests;
+
+public class DataRowSerializerTest
+{
+    private static TypeHandlerFactory Settings(string style = "ISO, YMD")
+        => new(new DateStyleFactory().Instantiate(style));
+
+    [Test]
+    public void ReusesOneHandlerPerColumnForBothDirections()
+    {
+        var count = 0;
+        var registry = new PgTypeRegistry();
+        var type = new PgType(51000, 4, -1);
+        registry.Register<int>(type, null, () =>
+        {
+            count++;
+            return Settings().Instantiate(FieldDescription.Int("n", EncodingFormat.Binary));
+        }, defaultForClr: false);
+        var field = new FieldDescription("n", 0, 0, type, EncodingFormat.Binary);
+        var fields = new[] { field, field };
+        var settings = new TypeHandlerFactory(new DateStyleFactory().Instantiate("ISO"), registry);
+        var rows = new DataRowSerializer(fields, settings);
+        fields[0] = FieldDescription.Varchar("s", EncodingFormat.Text);
+        for (var i = 0; i < 10; i++)
+        {
+            var row = rows.Build(i, i + 1);
+            Assert.That(rows.Read(row.GetBytes()).Payload.Values, Is.EqualTo(new[] { i, i + 1 }));
+        }
+        Assert.That(count, Is.EqualTo(2));
+        var changed = new DataRowSerializer(fields, settings);
+        Assert.That(changed.Build("value", 3).Payload.Values[0], Is.EqualTo("value"));
+        Assert.That(count, Is.EqualTo(3));
+    }
+
+    [Test]
+    public void MixedRowDistinguishesNullAndEmptyAndPreservesFollowingValues()
+    {
+        var rows = new DataRowSerializer(new[] {
+            FieldDescription.Int("missing", EncodingFormat.Binary),
+            FieldDescription.Varchar("empty", EncodingFormat.Text),
+            FieldDescription.Varchar("label", EncodingFormat.Text),
+            FieldDescription.Int("n", EncodingFormat.Binary)
+        }, Settings());
+        var bytes = Convert.FromHexString("440000001C0004FFFFFFFF0000000000000002C3A9000000040000002A");
+        Assert.That(rows.Build(null, "", "é", 42).GetBytes(), Is.EqualTo(bytes));
+        Assert.That(rows.Read(bytes).Payload.Values, Is.EqualTo(new object?[] { null, "", "é", 42 }));
+    }
+
+    [Test]
+    public void RejectsMismatchedCounts()
+    {
+        var rows = new DataRowSerializer(new[] { FieldDescription.Int("n", EncodingFormat.Binary) }, Settings());
+        Assert.Throws<ArgumentException>(() => rows.Build());
+        Assert.Throws<ArgumentException>(() => rows.Build(1, 2));
+        Assert.Throws<ArgumentException>(() => rows.Read(Convert.FromHexString("44000000060000")));
+    }
+
+    [Test]
+    public void SeparateSerializersKeepTheirSettings()
+    {
+        var fields = new[] { FieldDescription.Date("day", EncodingFormat.Text) };
+        var iso = new DataRowSerializer(fields, Settings());
+        var german = new DataRowSerializer(fields, Settings("German"));
+        var date = new DateOnly(2024, 1, 2);
+        var first = iso.Build(date).GetBytes();
+        Assert.That(german.Build(date).GetBytes(), Is.Not.EqualTo(first));
+        Assert.That(iso.Build(date).GetBytes(), Is.EqualTo(first));
+    }
+}

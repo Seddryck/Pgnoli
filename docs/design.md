@@ -19,3 +19,16 @@ Duplicate OIDs and duplicate CLR defaults throw ArgumentException. Unknown OIDs 
 ## Framing and serialization
 
 Build() and GetBytes() continue to produce complete frames. MessageSerializer.Serialize(message) writes a fresh frame from the payload. Length includes the four-byte wire length and excludes any message tag. Read() remains available for byte-array constructors and returns the total consumed byte count, including the tag. Repeated calls leave the decoded message unchanged. Message subclasses can still override GetPayloadLength, but serialization measures the actual output and no longer calls that hook. Custom subclasses should use the buffer passed to their payload methods in place of the old protected Buffer property.
+
+## Reusing a row serializer
+
+Create one serializer for an ordered result schema and a set of connection settings. Construct another when field metadata, formats or date style change.
+
+```csharp
+var rows = new DataRowSerializer(schema.Payload.Fields, handlers);
+var first = rows.Build(42);
+var second = rows.Build(43);
+var decoded = rows.Read(first.GetBytes());
+```
+
+DataRowPayload now holds only Values. Retain the schema and settings separately if you previously accessed them through the payload. The original DataRowBuilder(fields, handlers) still works. For reuse, pass the serializer to DataRowBuilder or use rows.Build directly. Use With(null) or an explicit (object?)null argument to represent a SQL NULL. Handlers receive one length-prefixed non-null field. Custom handlers must support repeated use and custom values should be immutable.
