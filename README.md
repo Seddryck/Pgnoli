@@ -30,10 +30,9 @@ Postgresql wire protocol is actually a general purpose Layer-7 application proto
 ![Still maintained](https://img.shields.io/maintenance/yes/2025.svg)
 ![GitHub commit activity](https://img.shields.io/github/commit-activity/y/Seddryck/Pgnoli)
 
-**Continuous integration builds:** [![Build status](https://ci.appveyor.com/api/projects/status/80321ajt5beih60f?svg=true)](https://ci.appveyor.com/project/Seddryck/Pgnoli/)
-[![Tests](https://img.shields.io/appveyor/tests/seddryck/Pgnoli.svg)](https://ci.appveyor.com/project/Seddryck/Pgnoli/build/tests)
+**Continuous integration builds:** [![CI](https://github.com/Seddryck/Pgnoli/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Seddryck/Pgnoli/actions/workflows/ci.yml)
 [![CodeFactor](https://www.codefactor.io/repository/github/seddryck/Pgnoli/badge)](https://www.codefactor.io/repository/github/seddryck/Pgnoli)
-[![codecov](https://codecov.io/github/Seddryck/Pgnoli/branch/main/graph/badge.svg?token=9ZSJ6N0X9E)](https://codecov.io/github/Seddryck/Pgnoli)
+[![codecov](https://codecov.io/github/Seddryck/Pgnoli/branch/main/graph/badge.svg)](https://codecov.io/github/Seddryck/Pgnoli)
 <!--[![FOSSA Status](https://app.fossa.com/api/projects/git%2Bgithub.com%2FSeddryck%2FPgnoli.svg?type=shield)](https://app.fossa.com/projects/git%2Bgithub.com%2FSeddryck%2FPgnoli?ref=badge_shield)-->
 
 **Status:** [![stars badge](https://img.shields.io/github/stars/Seddryck/Pgnoli.svg)](https://github.com/Seddryck/Pgnoli/stargazers)

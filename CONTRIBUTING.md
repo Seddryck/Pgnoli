@@ -1,6 +1,6 @@
 # How to contribute
 
-Third-party patches are essential for keeping **Tseesecake** great. We want to keep it as easy as possible to contribute changes. There are a few guidelines that we need contributors to follow so that we can have a chance of keeping on top of things.
+Third-party patches are essential for keeping **Pgnoli** great. We want to keep it as easy as possible to contribute changes. There are a few guidelines that we need contributors to follow so that we can have a chance of keeping on top of things.
 
 We love pull requests from everyone. By participating in this project, you agree to abide by the thoughtbot [code of conduct].
 
@@ -19,7 +19,7 @@ We love pull requests from everyone. By participating in this project, you agree
 ## Making Changes
 
 * Create a topic branch from where you want to base your work.
-  * This is usually the master branch.
+  * This is usually the `main` branch.
   * Only target release branches if you are certain your fix must be on that
     branch.
   * To quickly create a topic branch based on main; `git checkout -b
@@ -29,8 +29,35 @@ We love pull requests from everyone. By participating in this project, you agree
 * Make sure your commit messages are explicit.
 * Make sure you have added the necessary tests for your changes.
 * If possible, run _all_ the tests (for _all_ .NET versions supported) to assure nothing else was accidentally broken.
-* Check the status of your build on appVeyor. 
+* Check the [CI workflow](https://github.com/Seddryck/Pgnoli/actions/workflows/ci.yml) in GitHub Actions.
 * If something is broken, try to fix it.
+
+## Continuous integration
+
+The [CI workflow](.github/workflows/ci.yml) builds in Release and tests the library
+and public API on .NET 6 through 11. The run summary shows results by framework.
+Download `reports` for the TRX files and OpenCover reports, or `packages` for the
+NuGet package and symbols. The unit tests enforce at least 10% line coverage on
+each framework. The coverage job sends the reports to Codecov.
+
+To reproduce the test runs locally, install the .NET 11 SDK and each target
+runtime, then run `dotnet test Pgnoli.sln -c Release`. Use **Run workflow** in
+GitHub Actions to verify a branch without publishing.
+
+### NuGet publishing for maintainers
+
+Successful pushes to `main` can publish the same packages that CI built and tested.
+Pull requests, feature branches and manual runs never publish. To enable publishing
+for this repository, complete these steps in order.
+
+1. Create a GitHub Actions environment named `nuget` and restrict deployments to the `main` branch.
+2. On nuget.org, add a [trusted publishing policy](https://learn.microsoft.com/en-us/nuget/nuget-org/trusted-publishing)
+   for owner `Seddryck`, repository `Pgnoli`, workflow `ci.yml` and environment `nuget`.
+3. Set the **repository** Actions variable `NUGET_USER` to the nuget.org profile name
+   that owns the policy. The workflow exchanges its GitHub identity for a short-lived
+   publishing credential. Leaving the variable unset keeps the packages as artifacts only.
+4. After the next qualifying push to `main`, check **Publish to NuGet** in the run
+   and confirm the GitVersion version appears on [nuget.org](https://www.nuget.org/packages/Pgnoli/).
 
 ## Making Trivial Changes
 
@@ -42,7 +69,7 @@ appropriate to start the first line of a commit with '(doc)'.
 ## Submitting Changes
 
 * Push your changes to a topic branch in your fork of the repository.
-* Submit a pull request to the repository Tseesecake (Seddryck/Tseesecake).
+* Submit a pull request to [Seddryck/Pgnoli](https://github.com/Seddryck/Pgnoli).
 * Update your issue to mark that you have submitted code and are ready for it to be reviewed. Include a link to the pull request in the ticket.
 * At this point, you're waiting on us. We like to, at least, comment on pull requests within a few business days. We may suggest some changes or improvements or alternatives.
 
@@ -51,7 +78,7 @@ appropriate to start the first line of a commit with '(doc)'.
 ## Your issue will be quickly answered:
 
 * Write a good description of your problem in the issue ticket
-  * If you've a problem using Tseesecake, post your test (not a screen capture) and explain what you're trying to achieve. Don't forget to post the error (full stack) that you're receiving!
+  * If you've a problem using Pgnoli, post your test (not a screen capture) and explain what you're trying to achieve. Don't forget to post the error (full stack) that you're receiving!
   * If you'd like to suggest a feature, explain why you think it will be valuable and suggest a syntax.
 
 ## Your pull request is accepted:
