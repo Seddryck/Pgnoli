@@ -1,10 +1,4 @@
-﻿using Castle.Components.DictionaryAdapter;
-using Pgnoli.Types.TypeHandlers.Binary;
-using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
+﻿using Pgnoli.Types.TypeHandlers.Binary;
 
 namespace Pgnoli.Testing.Types.TypeHandlers.Binary
 {
@@ -16,39 +10,46 @@ namespace Pgnoli.Testing.Types.TypeHandlers.Binary
         private static byte[] IntToBytes(int value)
             => BitConverter.GetBytes(value).Reverse().ToArray();
 
-        [Test]
-        [TestCase(0, "0-0-0-0-0-0-0-3")]
-        [TestCase(1, "0-1-0-0-0-0-0-3-0-1")]
-        [TestCase(-1, "0-1-0-0-64-0-0-3-0-1")]
-        [TestCase(0.001, "0-1-255-255-0-0-0-3-0-10")]
-        [TestCase(0.123d, "0-1-255-255-0-0-0-3-4-206")]
-        [TestCase(0.1, "0-1-255-255-0-0-0-3-3-232")]
-        [TestCase(1.1, "0-2-0-0-0-0-0-3-0-1-3-232")]
-        [TestCase(10002, "0-2-0-1-0-0-0-3-0-1-0-2")]
-        [TestCase(10002.1, "0-3-0-1-0-0-0-3-0-1-0-2-3-232")]
-        public void Write_Text_Success(decimal value, string expected)
+        private static readonly TestCaseData[] Cases =
+        {
+            new(0m, "0-0-0-0-0-0-0-3"),
+            new(1m, "0-1-0-0-0-0-0-3-0-1"),
+            new(-1m, "0-1-0-0-64-0-0-3-0-1"),
+            new(0.001m, "0-1-255-255-0-0-0-3-0-10"),
+            new(0.123m, "0-1-255-255-0-0-0-3-4-206"),
+            new(0.1m, "0-1-255-255-0-0-0-3-3-232"),
+            new(1.1m, "0-2-0-0-0-0-0-3-0-1-3-232"),
+            new(10002m, "0-2-0-1-0-0-0-3-0-1-0-2"),
+            new(10002.1m, "0-3-0-1-0-0-0-3-0-1-0-2-3-232"),
+            new(10_000_000_000_000_001m, "0-5-0-4-0-0-0-3-0-1-0-0-0-0-0-0-0-1"),
+        };
+
+        [TestCaseSource(nameof(Cases))]
+        public void Write_Binary_Success(decimal value, string expected)
         {
             var handler = new DecimalTypeHandler();
+            var bytes = StringToBytes(expected);
             var buffer = new Buffer();
-            buffer.Allocate(4 + StringToBytes(expected).Length);
+            buffer.Allocate(4 + bytes.Length);
             handler.Write(value, ref buffer);
 
-            Assert.That(buffer.GetBytes()[..4], Is.EqualTo(IntToBytes(StringToBytes(expected).Length)));
-            Assert.That(buffer.GetBytes()[4..], Is.EqualTo(StringToBytes(expected)));
+            Assert.That(buffer.GetBytes()[..4], Is.EqualTo(IntToBytes(bytes.Length)));
+            Assert.That(buffer.GetBytes()[4..], Is.EqualTo(bytes));
         }
 
-        [Test]
-        [TestCase("0-0-0-0-0-0-0-3", 0)]
-        [TestCase("0-1-0-0-0-0-0-3-0-1", 1)]
-        [TestCase("0-1-0-0-64-0-0-3-0-1", -1)]
-        [TestCase("0-1-255-255-0-0-0-3-0-10", 0.001)]
-        [TestCase("0-1-255-255-0-0-0-3-4-206", 0.123)]
-        [TestCase("0-1-255-255-0-0-0-3-3-232", 0.1)]
-        [TestCase("0-2-0-0-0-0-0-3-0-1-3-232", 1.1)]
-        [TestCase("0-3-0-1-0-0-0-3-0-1-0-2-3-232", 10002.1)]
-        public void Read_Text_Success(string value, decimal expected)
+        // PostgreSQL may omit groups of zeroes at either end of the number.
+        private static readonly TestCaseData[] SparseCases =
         {
-            var buffer = new Buffer(IntToBytes(StringToBytes(value).Length).Concat(StringToBytes(value)).ToArray());
+            new(10_000m, "0-1-0-1-0-0-0-0-0-1"),
+            new(-0.00001234m, "0-1-255-254-64-0-0-8-4-210"),
+        };
+
+        [TestCaseSource(nameof(Cases))]
+        [TestCaseSource(nameof(SparseCases))]
+        public void Read_Binary_Success(decimal expected, string value)
+        {
+            var bytes = StringToBytes(value);
+            var buffer = new Buffer(IntToBytes(bytes.Length).Concat(bytes).ToArray());
 
             var handler = new DecimalTypeHandler();
             var result = handler.Read(ref buffer);

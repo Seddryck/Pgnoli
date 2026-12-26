@@ -1,10 +1,4 @@
-﻿using Castle.Components.DictionaryAdapter;
-using Pgnoli.Types.TypeHandlers.Text;
-using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
+﻿using Pgnoli.Types.TypeHandlers.Text;
 
 namespace Pgnoli.Testing.Types.TypeHandlers.Text
 {
@@ -16,30 +10,32 @@ namespace Pgnoli.Testing.Types.TypeHandlers.Text
         private static byte[] IntToBytes(int value)
             => BitConverter.GetBytes(value).Reverse().ToArray();
 
-        [Test]
-        [TestCase(0, "48")]
-        [TestCase(1, "49")]
-        [TestCase(0.1, "48-46-49")]
-        [TestCase(-0.1, "45-48-46-49")]
+        private static readonly TestCaseData[] Cases =
+        {
+            new(0m, "48"),
+            new(1m, "49"),
+            new(0.1m, "48-46-49"),
+            new(-0.1m, "45-48-46-49"),
+        };
+
+        [TestCaseSource(nameof(Cases))]
         public void Write_Text_Success(decimal value, string expected)
         {
             var handler = new DecimalTypeHandler();
+            var bytes = StringToBytes(expected);
             var buffer = new Buffer();
-            buffer.Allocate(4 + value.ToString().Length);
+            buffer.Allocate(4 + bytes.Length);
             handler.Write(value, ref buffer);
 
-            Assert.That(buffer.GetBytes()[..4], Is.EqualTo(IntToBytes(value.ToString().Length)));
-            Assert.That(buffer.GetBytes()[4..], Is.EqualTo(StringToBytes(expected)));
+            Assert.That(buffer.GetBytes()[..4], Is.EqualTo(IntToBytes(bytes.Length)));
+            Assert.That(buffer.GetBytes()[4..], Is.EqualTo(bytes));
         }
 
-        [Test]
-        [TestCase("48", 0)]
-        [TestCase("49", 1)]
-        [TestCase("48-46-49", 0.1)]
-        [TestCase("45-48-46-49", -0.1)]
-        public void Read_Text_Success(string value, decimal expected)
+        [TestCaseSource(nameof(Cases))]
+        public void Read_Text_Success(decimal expected, string value)
         {
-            var buffer = new Buffer(IntToBytes(StringToBytes(value).Length).Concat(StringToBytes(value)).ToArray());
+            var bytes = StringToBytes(value);
+            var buffer = new Buffer(IntToBytes(bytes.Length).Concat(bytes).ToArray());
 
             var handler = new DecimalTypeHandler();
             var result = handler.Read(ref buffer);

@@ -56,15 +56,23 @@ namespace Pgnoli.Types.TypeHandlers.Binary
             var sign = buffer.ReadShort() == SignPositive ? 1 : -1;
             var precision = buffer.ReadShort();
 
-            var value = 0d;
-            for (int i = weight; i >= 0 && capacity != 0; i--)
-                value += buffer.ReadShort() * Math.Pow(10_000, i);
+            // PostgreSQL stores base-10000 digits starting at the given weight.
+            // Keep each place value in decimal so no binary rounding enters the result.
+            const decimal radix = 10_000m;
+            var place = 1m;
+            for (int i = 0; i < weight; i++)
+                place *= radix;
+            for (int i = 0; i > weight && place != 0; i--)
+                place /= radix;
 
-            for (int i = -1; Math.Abs(i) < capacity - weight; i--)
-                value += buffer.ReadShort() * Math.Pow(10_000, i);
+            var value = 0m;
+            for (int i = 0; i < capacity; i++)
+            {
+                value += buffer.ReadShort() * place;
+                place /= radix;
+            }
 
-            value *= sign;
-            return Convert.ToDecimal(Math.Round(value, precision));
+            return Math.Round(value * sign, precision);
         }
 
         private IEnumerable<string> Chunk(string str, int chunkSize)
