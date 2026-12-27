@@ -18,7 +18,10 @@ handler by **OID and format** and passes through the modifier for bit strings. T
   [int8](types-matrix.md#oid-20) according to signed range.
 * [float4](types-matrix.md#oid-700) and [float8](types-matrix.md#oid-701)
   represent approximate values. Check the CLR range and precision of
-  [numeric](types-matrix.md#oid-1700) before sending exact decimals.
+  [numeric, OID 1700](types-matrix.md#oid-1700) before sending exact decimals.
+  Binary fields carry the scale of the supplied `decimal`. For example,
+  `1.23456m` has scale 5 and `0.0001m` has scale 4. Earlier writers always
+  sent scale 3, which could cause readers to round those values.
 * A string defaults to [varchar](types-matrix.md#oid-1043).
   For [text](types-matrix.md#oid-25) construct an explicit field using
   `handlers.Registry.GetTypeByOid(25)`. The current `BpChar` helper describes

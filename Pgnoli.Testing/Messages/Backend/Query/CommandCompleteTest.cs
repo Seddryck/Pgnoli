@@ -9,6 +9,16 @@ namespace Pgnoli.Testing.Messages.Backend.Query
 {
     public class CommandCompleteTest
     {
+        [Test]
+        public void ExplicitZeroInCustomCommandTagIsPreserved()
+        {
+            var bytes = Convert.FromHexString("430000000D435553544F4D203000");
+            var message = new CommandComplete(bytes);
+            message.Read();
+            Assert.That(message.Payload.AffectedRows, Is.EqualTo(0UL));
+            Assert.That(Pgnoli.Messages.MessageSerializer.Serialize(message), Is.EqualTo(bytes));
+        }
+
         private static CommandComplete.CommandCompleteBuilder[] BuilderCases
             => new[]
             {

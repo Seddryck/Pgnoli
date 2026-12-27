@@ -122,7 +122,9 @@ See the [simple query exchange](tutorials.md#simple-query).
 
 Define a prepared statement before binding it. An empty name selects the unnamed statement.
 
-**Payload**  Statement name, SQL string, Int16 type count then Int32 OIDs. A zero OID requests inference.
+**Payload**  Statement name, SQL string, unsigned 16-bit count of supplied type
+OIDs, then the Int32 OIDs. A zero OID requests inference. The builder accepts
+up to 65,535 type hints and rejects the next one without changing the statement.
 
 Build with `Parse.Sql("SELECT $1").WithParameterType(23).Build()` and serialize with `GetBytes()`.
 See the [extended query exchange](tutorials.md#parameterized-query).
@@ -257,7 +259,13 @@ See the [results exchange](tutorials.md#returning-result-sets).
 
 Finish a successful command after its rows. In extended flow wait for Sync before signaling readiness.
 
-**Payload**  One tag string. Pgnoli models counted commands such as SELECT 1 and INSERT 0 1.
+**Payload**  One tag string. Use `CommandComplete.Create("BEGIN")` or
+`CommandComplete.Create("CREATE TABLE")` for commands without a row count.
+The older call `Create("BEGIN", 0)` also emits just BEGIN. Counted commands
+retain their count, including SELECT 0 and INSERT 0 1. Use
+`Payload.AffectedRows` to distinguish a missing count from zero or to read
+an unsigned 64-bit count. The legacy `RowCount` returns zero for a missing
+count and throws on overflow.
 
 Build with `CommandComplete.Select(1).Build()` and serialize with `GetBytes()`.
 See the [results exchange](tutorials.md#returning-result-sets).
@@ -266,7 +274,11 @@ See the [results exchange](tutorials.md#returning-result-sets).
 
 Report failure in place of completion. Return to idle after simple query recovery or wait for Sync in extended flow.
 
-**Payload**  Each field has a one-byte key and string. S severity, C SQLSTATE, M message, optional extra fields, final zero. The fixture uses the library severity spelling Error.
+**Payload**  Each field has a one-byte key and string. S severity, C SQLSTATE,
+M message, optional extra fields, final zero. The writer emits uppercase severity
+names such as ERROR. The reader accepts older mixed-case spellings and uses the
+invariant V field when available. Translated S text is retained in
+`Payload.LocalizedSeverity`.
 
 Build with `ErrorResponse.Error("0A000", "x").Build()` and serialize with `GetBytes()`.
 See the [errors exchange](tutorials.md#simple-query).

@@ -30,7 +30,8 @@ public sealed class CompatibilityTest : IMessageContext
         yield return (Startup.Message("u", "d").Build(), "0000001B0003000075736572007500646174616261736500640000");
         yield return (Password.Create("x"), "70000000067800");
         yield return (Query.Create("SELECT 42"), "510000000E53454C45435420343200");
-        yield return (Parse.Sql("SELECT $1").WithParameterType(23).Build(), "50000000150053454C45435420243100000100000017");
+        yield return (Parse.Sql("SELECT $1, $2").WithParameterType(23).WithParameterType(0).Build(),
+            "500000001D0053454C4543542024312C2024320000020000001700000000");
         yield return (Bind.UnnamedPortal.WithParameter(EncodingFormat.Text, new byte[] { 52, 50 }).Build(),
             "420000001400000000000100000002343200010000");
         yield return (Describe.UnnamedPortal.Build(), "44000000065000");
@@ -54,8 +55,8 @@ public sealed class CompatibilityTest : IMessageContext
         yield return (RowDescription.Message.With(FieldDescriptions[0]).Build(), "540000001A00016E00000000000000000000170004000000000000");
         yield return (new DataRowSerializer(FieldDescriptions, TypeHandlerFactory).Build(42), "440000000C0001000000023432");
         yield return (PortalSuspended.Create(), "7300000004");
-        yield return (CommandComplete.Select(1).Build(), "430000000D53454C454354203100");
-        yield return (ErrorResponse.Error("0A000", "x").Build(), "4500000016534572726F7200433041303030004D780000");
+        yield return (CommandComplete.Create("BEGIN"), "430000000A424547494E00");
+        yield return (ErrorResponse.Error("0A000", "x").Build(), "4500000016534552524F5200433041303030004D780000");
     }
 
     private object[] ProbeMessages()
@@ -114,7 +115,7 @@ public sealed class CompatibilityTest : IMessageContext
         [1266] = ("timetz", new DateTimeOffset(2000, 1, 1, 12, 0, 0, TimeSpan.FromMinutes(330)), "Explicit offset required. Only time and offset are encoded"),
         [1560] = ("bit", new PgBit("101"), "Exact length when specified"),
         [1562] = ("varbit", new PgVarbit("100000001"), "Maximum length when specified"),
-        [1700] = ("numeric", 42.5m, "Limited to System.Decimal range and precision"),
+        [1700] = ("numeric", 42.12345m, "Limited to System.Decimal range and precision"),
         [2950] = ("uuid", Guid.Parse("00112233-4455-6677-8899-aabbccddeeff"), "Canonical hyphenated text"),
         [3802] = ("jsonb", new PgJsonb("{\"n\":42}"), "Binary version 1"),
     };

@@ -11,6 +11,16 @@ namespace Pgnoli.Testing.Messages.Backend.Query
     public class ErrorResponseTest
     {
         [Test]
+        public void ReadsLegacyCasingAndSerializesStandardSeverity()
+        {
+            var message = new ErrorResponse(Convert.FromHexString("4500000016534572726F7200433232303030004D780000"));
+            message.Read();
+            Assert.That(message.Payload.Severity, Is.EqualTo(ErrorSeverity.Error));
+            Assert.That(MessageSerializer.Serialize(message),
+                Is.EqualTo(Convert.FromHexString("4500000016534552524F5200433232303030004D780000")));
+        }
+
+        [Test]
         public void Roundtrip_Ok_Success()
         {
             var msg = ErrorResponse.Warning("SQL00001", "!Oups!").With('q', "SELECT @@version").Build();
