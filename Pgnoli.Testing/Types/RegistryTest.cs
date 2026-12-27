@@ -54,13 +54,38 @@ public class RegistryTest
     public void EveryBuiltInSupportsItsAdvertisedFormats()
     {
         var factory = new TypeHandlerFactory(new IsoYMD());
-        foreach (var oid in new[] { 16, 18, 20, 21, 23, 25, 700, 701, 1043, 1082, 1083, 1114, 1184, 1186, 1266, 1700, 2950, 17, 19, 114, 142, 3802, 1560, 1562, 650, 774, 829, 869 })
+        foreach (var oid in new[] { 16, 18, 20, 21, 23, 25, 700, 701, 1043, 1082, 1083, 1114, 1184, 1186, 1266, 1700, 2950, 17, 19, 114, 142, 3802, 1560, 1562, 650, 774, 829, 869,
+            1000, 1001, 1002, 1003, 1016, 1005, 1007, 1009, 199, 143, 651, 1021, 1022, 775,
+            1040, 1041, 1015, 1182, 1183, 1115, 1185, 1187, 1270, 1561, 1563, 1231, 2951, 3807 })
         {
             var field = new FieldDescription("x", 0, 0, factory.Registry.GetTypeByOid(oid), EncodingFormat.Binary);
             Assert.That(factory.Instantiate(field), Is.Not.Null);
             field.FormatCode = EncodingFormat.Text;
             Assert.That(factory.Instantiate(field), Is.Not.Null);
         }
+    }
+
+    [Test]
+    public void ArrayRegistrationUsesExistingScalarFormats()
+    {
+        var registry = new PgTypeRegistry();
+        Assert.Throws<InvalidCastException>(() => registry.GetDefault(typeof(PgArray)));
+        Assert.Throws<KeyNotFoundException>(() => registry.RegisterArray(50001, 50000));
+        Assert.Throws<NotSupportedException>(() => registry.RegisterArray(50001, 1007));
+        Assert.Throws<ArgumentException>(() => registry.RegisterArray(1007, 25));
+        registry.Register<Code>(new PgType(50000, 4, -1), null, () => new CodeHandler());
+        var type = registry.RegisterArray(50001, 50000);
+        Assert.That(type.ElementType, Is.SameAs(registry.GetTypeByOid(50000)));
+        Assert.That(type.DataTypeSize, Is.EqualTo(-1));
+        Assert.That(type.TypeModifier, Is.EqualTo(-1));
+        var factory = new TypeHandlerFactory(new IsoYMD(), registry);
+        var field = new FieldDescription("codes", 0, 0, type, EncodingFormat.Text);
+        Assert.Throws<NotSupportedException>(() => factory.Instantiate(field));
+        field.FormatCode = EncodingFormat.Binary;
+        var rows = new DataRowSerializer(new[] { field }, factory);
+        var values = new object?[] { null, new Code(42) };
+        var bytes = rows.Build(new PgArray(50000, new[] { 2 }, values)).GetBytes();
+        Assert.That(((PgArray)rows.Read(bytes).Payload.Values.Single()!).Values, Is.EqualTo(values));
     }
 
     private record struct Code(int Value);

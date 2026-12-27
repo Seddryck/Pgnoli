@@ -9,7 +9,28 @@ as a length constraint. Neither replaces a value's length prefix.
 `RowDescription.Message.With<int>` asks the registry for the CLR default,
 [int4, OID 23](types-matrix.md#oid-23). `With(FieldDescription)` keeps the
 explicit OID. `TypeHandlerFactory.Instantiate(field)` selects the registered
-handler by **OID and format** and passes through the modifier for bit strings. The resulting row has no OIDs of its own.
+handler by **OID and format** and passes through the modifier for bit strings. The schema supplies each field OID. Binary arrays also carry the element OID in their payload.
+
+## Arrays
+
+Choose an explicit field such as [int4[]](types-matrix.md#oid-1007) with
+`new FieldDescription("items", 0, 0, registry.GetTypeByOid(1007), EncodingFormat.Binary)`.
+The array OID 1007 selects the handler. Its element OID 23 selects int4.
+Use `EncodingFormat.Text` for the same values in PostgreSQL array syntax.
+
+For example, `new PgArray(23, new[] { 2, 2 }, new object?[] { 1, null, -2, 3 }, new[] { -1, 1 })`
+represents `[-1:0][1:2]={{1,NULL},{-2,3}}`. Values follow row-major order,
+with the last index varying fastest. Supply up to six positive lengths,
+one lower bound per dimension (default 1), and exactly the corresponding
+number of values. Use `new PgArray(23, Array.Empty<int>(), Array.Empty<object>())`
+for `{}` and pass `null` to the row for SQL NULL.
+
+`PgArray` has no CLR default. For example, [text arrays](types-matrix.md#oid-1009)
+use element OID 25 and [varchar arrays](types-matrix.md#oid-1015) use 1043.
+Both use CLR strings. The handler quotes and escapes text elements, keeping
+`"NULL"`, `""` and an unquoted `NULL` distinct. A CLR `byte[]` remains a
+single bytea value. Each element uses the corresponding scalar handler and
+inherits its supported formats and limitations.
 
 ## Choose a family
 

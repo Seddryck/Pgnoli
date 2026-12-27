@@ -60,7 +60,7 @@ def check_rows(data):
     require(variants == data["authentication.json"], "authentication variants disagree with messages")
     for t in data["types.json"]:
         oid = t["oid"]
-        require(type(oid) is int and oid > 0 and oid not in seen and matches(NAME, t["name"])
+        require(type(oid) is int and oid > 0 and oid not in seen and matches(NAME + r"(?:\[\])?", t["name"])
                 and matches(r"[\w.]+(?:\[\])?", t["clr"]) and type(t["isDefault"]) is bool
                 and type(t["size"]) is int and type(t["modifier"]) is int
                 and matches(r"[\w ,().-]*", t["limitation"]), f"OID {oid}")

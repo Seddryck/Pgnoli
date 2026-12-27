@@ -64,6 +64,58 @@ public sealed class PgTypeRegistry
         Register<string>(new PgType(25, -1, -1), _ => new Text.ValueHandler<string>(ValidateText, ValidateText),
             () => new Binary.PayloadHandler<string>(s => Utf8.GetBytes(ValidateText(s)),
                 bytes => ValidateText(Utf8.GetString(bytes))), defaultForClr: false);
+
+        RegisterArray(1000, 16);
+        RegisterArray(1001, 17);
+        RegisterArray(1002, 18);
+        RegisterArray(1003, 19);
+        RegisterArray(1016, 20);
+        RegisterArray(1005, 21);
+        RegisterArray(1007, 23);
+        RegisterArray(1009, 25);
+        RegisterArray(199, 114);
+        RegisterArray(143, 142);
+        RegisterArray(651, 650);
+        RegisterArray(1021, 700);
+        RegisterArray(1022, 701);
+        RegisterArray(775, 774);
+        RegisterArray(1040, 829);
+        RegisterArray(1041, 869);
+        RegisterArray(1015, 1043);
+        RegisterArray(1182, 1082);
+        RegisterArray(1183, 1083);
+        RegisterArray(1115, 1114);
+        RegisterArray(1185, 1184);
+        RegisterArray(1187, 1186);
+        RegisterArray(1270, 1266);
+        RegisterArray(1561, 1560);
+        RegisterArray(1563, 1562);
+        RegisterArray(1231, 1700);
+        RegisterArray(2951, 2950);
+        RegisterArray(3807, 3802);
+    }
+
+    /// <summary>Register a comma-delimited array using the formats available for an existing scalar OID.</summary>
+    public PgArrayType RegisterArray(int arrayOid, int elementOid)
+    {
+        var scalar = Lookup(elementOid);
+        if (scalar.Type is PgArrayType)
+            throw new NotSupportedException("Use multiple dimensions for nested arrays.");
+        var type = new PgArrayType(arrayOid, scalar.Type);
+        var mapping = new Mapping(typeof(PgArray), type,
+            scalar.Text is null ? null : (style, modifier) =>
+            {
+                var codec = new Text.ArrayCodec(elementOid, scalar.Text(style, modifier));
+                return new Text.ValueHandler<PgArray>(codec.Format, codec.Parse);
+            },
+            scalar.Binary is null ? null : modifier =>
+            {
+                var codec = new Binary.ArrayCodec(elementOid, scalar.Binary(modifier));
+                return new Binary.PayloadHandler<PgArray>(codec.Encode, codec.Decode);
+            });
+        if (!mappings.TryAdd(arrayOid, mapping))
+            throw new ArgumentException($"OID {arrayOid} is already registered.", nameof(arrayOid));
+        return type;
     }
 
     internal static readonly System.Text.UTF8Encoding Utf8 = new(false, true);
@@ -137,6 +189,8 @@ public sealed class PgTypeRegistry
     internal PgType ReadMetadata(int oid, short size, int modifier)
     {
         var type = GetTypeByOid(oid);
+        if (type is PgArrayType array && size == -1 && modifier != type.TypeModifier)
+            return new PgArrayType(oid, array.ElementType, modifier);
         return type.TypeModifier == modifier && type.DataTypeSize == size
             ? type : new PgType(oid, size, modifier);
     }

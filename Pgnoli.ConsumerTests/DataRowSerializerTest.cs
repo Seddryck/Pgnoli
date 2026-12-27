@@ -14,6 +14,32 @@ namespace Pgnoli.ConsumerTests;
 
 public class DataRowSerializerTest
 {
+    [TestCase(EncodingFormat.Text)]
+    [TestCase(EncodingFormat.Binary)]
+    public void ArraysKeepNullsAndFollowingColumnAligned(EncodingFormat format)
+    {
+        var factory = new TypeHandlerFactory(new DateStyleFactory().Instantiate("ISO, YMD"));
+        var type = (PgArrayType)factory.Registry.GetTypeByOid(1007);
+        var schema = RowDescription.Message
+            .With(new FieldDescription("items", 0, 0, type, format))
+            .With<int>("id", EncodingFormat.Binary).Build();
+        var rows = new DataRowSerializer(schema.Payload.Fields, factory);
+        var items = new PgArray(type.ElementType.DataTypeObjectId, new[] { 2 }, new object?[] { 7, null });
+        var expected = Convert.FromHexString(format == EncodingFormat.Text
+            ? "440000001A0002000000087B372C4E554C4C7D000000040000002A"
+            : "440000003200020000002000000001000000010000001700000002000000010000000400000007FFFFFFFF000000040000002A");
+        Assert.That(rows.Build(items, 42).GetBytes(), Is.EqualTo(expected));
+        var decoded = rows.Read(expected).Payload.Values;
+        Assert.That(((PgArray)decoded[0]!).Values, Is.EqualTo(items.Values));
+        Assert.That(decoded[1], Is.EqualTo(42));
+
+        var empty = new PgArray(23, Array.Empty<int>(), Array.Empty<object>());
+        var next = rows.Read(rows.Build(empty, 43).GetBytes()).Payload.Values;
+        Assert.That(((PgArray)next[0]!).Values, Is.Empty);
+        Assert.That(next[1], Is.EqualTo(43));
+        Assert.That(rows.Read(rows.Build(null, 44).GetBytes()).Payload.Values, Is.EqualTo(new object?[] { null, 44 }));
+    }
+
     [Test]
     public void MixedFormatsUseOneOrderedSchema()
     {
