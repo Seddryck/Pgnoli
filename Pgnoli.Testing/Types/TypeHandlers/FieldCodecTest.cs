@@ -51,6 +51,21 @@ public class FieldCodecTest
         Assert.Catch(() => handler.Read(ref buffer));
     }
 
+    [TestCase(114)]
+    [TestCase(3802)]
+    [TestCase(142)]
+    [TestCase(25)]
+    [TestCase(19)]
+    public void MalformedUtf8IsNotReplaced(int oid)
+    {
+        foreach (var format in Enum.GetValues<EncodingFormat>())
+        {
+            var hex = oid == 3802 && format == EncodingFormat.Binary ? "0122FF22" : "22FF22";
+            var input = new Buffer(Field(Convert.FromHexString(hex)));
+            Assert.Throws<DecoderFallbackException>(() => Handler(oid, format).Read(ref input));
+        }
+    }
+
     [Test]
     public void Temporal()
     {

@@ -16,6 +16,61 @@ Configure a PgTypeRegistry before passing it to RowDescription.Using(registry) a
 
 Duplicate OIDs and duplicate CLR defaults throw ArgumentException. Unknown OIDs throw KeyNotFoundException. Unsupported formats throw NotSupportedException. A CLR type without a default raises InvalidCastException.
 
+### Built-in field formats
+
+These mappings support text and binary fields. Use `RowDescription.Using(registry).With<T>(name, format)`
+for a CLR default. For an explicit OID, pass a `FieldDescription` to `With`.
+
+| PostgreSQL type | OID | CLR value |
+| --- | ---: | --- |
+| uuid | 2950 | `Guid` in standard hyphenated text or 16 network-order bytes |
+| text | 25 | `string` with explicit OID |
+| name | 19 | `string` with explicit OID, up to 63 UTF-8 bytes |
+| bytea | 17 | `byte[]` |
+| json | 114 | `PgJson` |
+| jsonb | 3802 | `PgJsonb`, binary version 1 |
+| xml | 142 | `PgXml` |
+| bit | 1560 | `PgBit` |
+| varbit | 1562 | `PgVarbit` |
+| inet | 869 | `PgInet` |
+| cidr | 650 | `PgCidr` |
+| macaddr | 829 | `PgMacaddr` |
+| macaddr8 | 774 | `PgMacaddr8` |
+| interval | 1186 | `PgInterval` or locally declared `TimeSpan` |
+| timetz | 1266 | `DateTimeOffset` via `FieldDescription.TimeTz` |
+
+```csharp
+var registry = new PgTypeRegistry();
+var format = EncodingFormat.Binary;
+var schema = RowDescription.Using(registry)
+    .With<Guid>("id", format)
+    .With(new FieldDescription("label", 0, 0, registry.GetTypeByOid(25), format))
+    .With<PgJsonb>("attributes", format)
+    .With(new FieldDescription("flags", 0, 0, new PgType(1560, -1, 3), format))
+    .Build();
+```
+
+Ordinary strings still default to varchar. Bytea text writes lowercase `\x` hex.
+It accepts hex pairs with optional whitespace between pairs, or escape format
+with literal UTF-8 characters, doubled backslashes and three-digit octal escapes
+from `\000` through `\377`. An empty byte array writes as `\x` in text.
+
+Document wrappers retain the original string in `Value`. JSON uses System.Text.Json
+syntax checks. XML accepts content fragments including empty content and prohibits DTDs.
+Bit wrappers take a string of zeros and ones. A nonnegative modifier specifies the
+exact bit count for bit and the maximum for varbit. Use -1 for no length constraint.
+
+Network values take an IPAddress and prefix length. Inet defaults to a host prefix.
+CIDR requires zero host bits. Use dotted decimal IPv4 or unscoped IPv6 and
+colon-separated MAC octets. MAC wrappers take a PhysicalAddress of 6 or 8 bytes.
+
+Wire schemas and explicit interval OIDs now decode to `PgInterval(Months, Days, Microseconds)`.
+Use `With<TimeSpan>` or `FieldDescription.Interval` for the duration conversion, which
+rejects calendar months. Interval text supports PostgreSQL's default `IntervalStyle=postgres`.
+Interval and timetz are independent of DateStyle. Timetz reads an explicit offset
+(±HH or ±HH:MM) within DateTimeOffset's range, anchors the date at 2000-01-01
+and writes only the local time and offset. DateTimeOffset still defaults to timestamptz.
+
 ## Framing and serialization
 
 Build() and GetBytes() continue to produce complete frames. MessageSerializer.Serialize(message) writes a fresh frame from the payload. Length includes the four-byte wire length and excludes any message tag. Read() remains available for byte-array constructors and returns the total consumed byte count, including the tag. Repeated calls leave the decoded message unchanged. Message subclasses can still override GetPayloadLength, but serialization measures the actual output and no longer calls that hook. Custom subclasses should use the buffer passed to their payload methods in place of the old protected Buffer property.

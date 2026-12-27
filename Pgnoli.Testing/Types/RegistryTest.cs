@@ -9,6 +9,34 @@ namespace Pgnoli.Testing.Types;
 
 public class RegistryTest
 {
+    [TestCase(typeof(Guid), 2950, 16)]
+    [TestCase(typeof(string), 1043, -1)]
+    [TestCase(typeof(byte[]), 17, -1)]
+    [TestCase(typeof(PgJson), 114, -1)]
+    [TestCase(typeof(PgJsonb), 3802, -1)]
+    [TestCase(typeof(PgXml), 142, -1)]
+    [TestCase(typeof(PgBit), 1560, -1)]
+    [TestCase(typeof(PgVarbit), 1562, -1)]
+    [TestCase(typeof(PgInet), 869, -1)]
+    [TestCase(typeof(PgCidr), 650, -1)]
+    [TestCase(typeof(PgMacaddr), 829, 6)]
+    [TestCase(typeof(PgMacaddr8), 774, 8)]
+    [TestCase(typeof(PgInterval), 1186, 16)]
+    [TestCase(typeof(TimeSpan), 1186, 16)]
+    [TestCase(typeof(DateTimeOffset), 1184, 8)]
+    public void ClrDefaultsSelectFieldMetadata(Type clr, int oid, int size)
+    {
+        var registry = new PgTypeRegistry();
+        var factory = new TypeHandlerFactory(new IsoYMD(), registry);
+        foreach (var format in Enum.GetValues<EncodingFormat>())
+        {
+            var field = RowDescription.Using(registry).With(clr, "v", format).Build().Payload.Fields.Single();
+            Assert.That(field.PgType.DataTypeObjectId, Is.EqualTo(oid));
+            Assert.That(field.PgType.DataTypeSize, Is.EqualTo(size));
+            Assert.That(factory.Instantiate(field), Is.Not.Null);
+        }
+    }
+
     [TestCase(1266, "TimeTzTypeHandler")]
     [TestCase(1184, "TimestampTzTypeHandler")]
     public void ExplicitOidWinsOverClrDefault(int oid, string handlerName)
