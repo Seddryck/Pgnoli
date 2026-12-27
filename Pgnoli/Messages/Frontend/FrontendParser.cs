@@ -24,6 +24,7 @@ public class FrontendParser
         var input = bytes.AsSpan(start);
         if (TryParse(input, out var message, out length))
             return message;
+        Telemetry.Error("parse");
         if (input.IsEmpty)
             throw new BufferEmptyException();
 
@@ -46,10 +47,19 @@ public class FrontendParser
         if (input.IsEmpty)
             return false;
         int prefix = input[0] == 0 ? 0 : 1;
-        if (!new MessageReader(input).TryGetFrameLength(prefix, out int length))
-            return false;
+        Message result;
+        try
+        {
+            if (!new MessageReader(input).TryGetFrameLength(prefix, out int length))
+                return false;
 
-        var result = DecodeFrame(input[..length]);
+            result = DecodeFrame(input[..length]);
+        }
+        catch
+        {
+            Telemetry.Error("parse");
+            throw;
+        }
         consumed = result.Read();
         message = result;
         return true;
@@ -73,9 +83,18 @@ public class FrontendParser
         int prefix = header[0] == 0 ? 0 : 1;
         if (size < prefix + sizeof(int))
             return false;
-        int length = new MessageReader(header[..size]).GetFrameLength(prefix);
-        if (length > maxFrameBytes)
-            throw new InvalidDataException($"Frame of {length} bytes exceeds the {maxFrameBytes} byte limit.");
+        int length;
+        try
+        {
+            length = new MessageReader(header[..size]).GetFrameLength(prefix);
+            if (length > maxFrameBytes)
+                throw new InvalidDataException($"Frame of {length} bytes exceeds the {maxFrameBytes} byte limit.");
+        }
+        catch
+        {
+            Telemetry.Error("parse");
+            throw;
+        }
         if (input.Length < length)
             return false;
 

@@ -10,6 +10,8 @@
   href: results.md
 - name: Driving a connection
   href: protocol.md
+- name: Metrics and tracing
+  href: telemetry.md
 - name: Working with data
   href: types.md
   items:

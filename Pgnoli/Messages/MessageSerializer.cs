@@ -18,6 +18,22 @@ public static class MessageSerializer
 
     internal static byte[] Encode(Message message)
     {
+        var start = Telemetry.Start(Telemetry.Encode);
+        try
+        {
+            var frame = EncodeFrame(message);
+            Telemetry.Frame(message, frame.Length, start, encoding: true);
+            return frame;
+        }
+        catch
+        {
+            Telemetry.Error("encode");
+            throw;
+        }
+    }
+
+    private static byte[] EncodeFrame(Message message)
+    {
         var output = new MessageWriter();
         var writer = new Buffer(output);
         if (message is CodeMessage tagged)
@@ -29,6 +45,21 @@ public static class MessageSerializer
     }
 
     internal static void Decode(Message message, byte[] frame)
+    {
+        var start = Telemetry.Start(Telemetry.Decode);
+        try
+        {
+            var length = DecodeFrame(message, frame);
+            Telemetry.Frame(message, length, start, encoding: false);
+        }
+        catch
+        {
+            Telemetry.Error("decode");
+            throw;
+        }
+    }
+
+    private static int DecodeFrame(Message message, byte[] frame)
     {
         if (frame.Length == 0)
             throw new BufferEmptyException();
@@ -46,5 +77,6 @@ public static class MessageSerializer
         message.ReadPayload(reader);
         if (!reader.IsEnd())
             throw new MessageNotFullyConsumedException(message.GetType(), reader.Length - reader.Position);
+        return frameLength;
     }
 }

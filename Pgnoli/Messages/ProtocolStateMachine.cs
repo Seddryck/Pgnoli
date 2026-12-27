@@ -20,10 +20,14 @@ public sealed class ProtocolTransition
     public ProtocolAction Action { get; }
     public IReadOnlyList<Message> Frames { get; }
 
+    internal bool IsError => Frames.Count > 0 && Frames[0] is ErrorResponse;
+
     internal ProtocolTransition(ProtocolAction action, params Message[] frames)
     {
         Action = action;
         Frames = Array.AsReadOnly(frames);
+        if (IsError)
+            Telemetry.Error("protocol");
     }
 }
 
@@ -43,6 +47,27 @@ public sealed class ProtocolStateMachine : IDisposable
     public ProtocolTransition Receive(Message message)
     {
         ArgumentNullException.ThrowIfNull(message);
+        if (!Telemetry.Tracing) return ReceiveCore(message);
+        using var transition = Telemetry.Trace("pgnoli.receive", message);
+        transition.Activity?.SetTag("phase", phase.ToString());
+        transition.Activity?.SetTag("recovering", Session?.AwaitingSync == true);
+        try
+        {
+            var step = ReceiveCore(message);
+            transition.Activity?.SetTag("action", step.Action.ToString());
+            if (step.IsError)
+                transition.Fail();
+            return step;
+        }
+        catch (Exception error)
+        {
+            transition.Fail(error);
+            throw;
+        }
+    }
+
+    private ProtocolTransition ReceiveCore(Message message)
+    {
         if (phase == Phase.Terminated)
             throw new ObjectDisposedException(nameof(ProtocolStateMachine));
         if (message is Terminate)

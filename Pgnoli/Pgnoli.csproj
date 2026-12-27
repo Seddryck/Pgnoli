@@ -6,4 +6,7 @@
 	<ItemGroup>
 	  <Content Include="Pgnoli-256.ico" />
 	</ItemGroup>
+	<ItemGroup Condition="'$(TargetFramework)' == 'net6.0'">
+	  <PackageReference Include="System.Diagnostics.DiagnosticSource" Version="8.0.1" />
+	</ItemGroup>
 </Project>

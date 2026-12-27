@@ -39,6 +39,7 @@ public sealed class BackendParser
         var input = bytes.AsSpan(start);
         if (TryParse(input, out var message, out length))
             return message;
+        Telemetry.Error("parse");
         if (input.IsEmpty)
             throw new BufferEmptyException();
 
@@ -59,10 +60,19 @@ public sealed class BackendParser
         message = null;
         consumed = 0;
         const int prefix = 1;
-        if (!new MessageReader(input).TryGetFrameLength(prefix, out int length))
-            return false;
+        Message result;
+        try
+        {
+            if (!new MessageReader(input).TryGetFrameLength(prefix, out int length))
+                return false;
 
-        var result = DecodeFrame(input[..length]);
+            result = DecodeFrame(input[..length]);
+        }
+        catch
+        {
+            Telemetry.Error("parse");
+            throw;
+        }
         consumed = result.Read();
         message = result;
         return true;
