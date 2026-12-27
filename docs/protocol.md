@@ -143,7 +143,7 @@ with a protocol error.
 | --- | --- | --- |
 | Initial | Optional SslRequest | `NegotiateSsl`. Transport sends the single-byte reply and handles TLS. Call `Succeed()` to wait for Startup. |
 | Initial or after SSL | Startup | Create one session and dispatch `Authenticate`. Unsupported settings end the connection with an error. |
-| Authenticating | `Challenge(message)`, then Password | Write the challenge. Dispatch `Authenticate` again for each reply. Only the available password challenge types are accepted. |
+| Authenticating | `Challenge(message)`, then the expected reply | Set `FrontendParser.ExpectedResponse` from `protocol.ExpectedResponse.Value` before reading Password, GSSResponse, SASLInitialResponse or SASLResponse. Dispatch `Authenticate` again for each matching reply. |
 | Authenticating | `Succeed()` or `AcceptAuthentication(settings)` | Write Ok, any ParameterStatus and BackendKeyData supplied by the host, then ReadyForQuery. |
 | Before login | Unexpected Query or other illegal input | Fatal protocol error and termination. Submitting another request while the host still owes an outcome throws `InvalidOperationException`. |
 | Ready or extended | Query | `ExecuteQuery` clears unnamed objects. Write results for each statement. Call `Succeed()` once at the end for one ReadyForQuery. |
@@ -191,3 +191,37 @@ These hooks cover sequencing. [COPY codecs](https://github.com/Seddryck/Pgnoli/i
 [import](https://github.com/Seddryck/Pgnoli/issues/63) are separate work.
 See [PostgreSQL message flow](https://www.postgresql.org/docs/current/protocol-flow.html)
 for the wire exchanges.
+
+## Optional handlers
+
+Use one `Pgnoli.Handlers.MessageDispatcher` per connection. For example, to replace
+only simple execution, derive `BeginHandler` from `SimpleQueryHandler` and override
+`ExecuteAsync`. Construct `new MessageDispatcher(output, authentication: login, simple: new BeginHandler())`.
+The [in-memory example](https://github.com/Seddryck/Pgnoli/blob/main/Pgnoli.ConsumerTests/DispatcherTest.cs)
+uses a test-only trust policy. Keep your existing authentication handler in production.
+The dispatcher and all four handlers ship in Pgnoli.
+
+1. Supply an `IMessageOutput` that writes each message and flushes on request.
+   Await `DispatchAsync` before parsing the next frame. Stop on `ProtocolAction.Terminate`.
+   The dispatcher flushes challenges, readiness, terminal errors and explicit Flush requests.
+   On a hook or output exception, close the connection. Some bytes may already have been sent.
+2. Override `StartupHandler.StartAsync` for startup policy. Handle SSL in the transport
+   or implement `NegotiateSslAsync` to send the raw response and finish negotiation.
+   `AuthenticationHandler.AuthenticateAsync` receives Startup and each reply.
+   Return Reject, Challenge, Accept or AcceptSasl. The default rejects every login.
+   Before reading each frame set `parser.ExpectedResponse = dispatcher.ExpectedResponse ?? AuthenticationResponse.Password`.
+   AcceptSasl sends SASLFinal before Ok. Supply any ParameterStatus or BackendKeyData as settings.
+3. Return `QueryResult.Complete` with rows and command tags, or `QueryResult.Fail`
+   with the error and any preceding results. Report transaction changes on the supplied
+   session. The dispatcher supplies readiness and extended completions. Override
+   `ExtendedQueryHandler.PrepareAsync` to describe results and resolve parameter OIDs.
+   Bind and Close hooks may reject the operation. Default Describe uses the session schema.
+   For a limited Execute, retain your cursor by portal and return `QueryResult.Suspend`
+   with the rows so far. The next Execute uses the same portal. Recovery skips work until Sync.
+4. Return `QueryResult.CopyIn()` or `CopyOut()` to hand the stream to your adapter.
+   The adapter owns COPY frames and payload transfer. After streaming, call
+   `EndCopyAsync` once with the final command result or failure. A simple query
+   receives readiness immediately. An extended exchange waits for Sync.
+
+To bypass these hooks, use the [connection loop](#replace-the-connection-loop)
+above with `ProtocolStateMachine`, or drive the parsers and serializers directly.

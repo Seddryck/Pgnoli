@@ -14,7 +14,7 @@ public partial class ClientTests
         var trace = session.Trace;
         try
         {
-            await LoopbackServer.RunAsync(session.Respond, client, trace.Add);
+            await LoopbackServer.RunAsync(session.Connect, client, trace.Add);
         }
         finally
         {

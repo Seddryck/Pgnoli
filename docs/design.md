@@ -195,17 +195,21 @@ shows the complete exchange.
 ```csharp
 var reader = new FrontendMessageReader(connection.Input, maxFrameBytes: 16 * 1024 * 1024);
 IMessageOutput output = new BackendMessageWriter(connection.Output, flushThreshold: 64 * 1024);
+using var dispatcher = new MessageDispatcher(output, authentication: login, simple: queries, extended: portals);
 while (await reader.ReadAsync(token) is { } message)
-    await dispatch(message, output, token);
+{
+    if (await dispatcher.DispatchAsync(message, token) == ProtocolAction.Terminate)
+        break;
+    reader.ExpectedResponse = dispatcher.ExpectedResponse ?? AuthenticationResponse.Password;
+}
 ```
 
-The adapters live in `Pgnoli.Server`. The dispatcher uses only
-`Pgnoli.Messages.Message` and `Pgnoli.Handlers.IMessageOutput` from the core package.
-Await one operation at a time per direction. The host decides when to stop,
-flush final responses and complete both pipe ends, including on failure.
-For example, handle frontend Flush (`4800000004`) by awaiting
-`output.FlushAsync(token)`. This sends pending replies without adding ReadyForQuery.
-Session sequencing and recovery belong to the dispatcher.
+Supply your [authentication and query handlers](protocol.md#optional-handlers).
+This example handles queries without COPY. The adapters live in `Pgnoli.Server`.
+The core dispatcher awaits `IMessageOutput.FlushAsync` on frontend Flush
+(`4800000004`) without adding ReadyForQuery. Update the reader after every
+dispatch so even buffered replies use the current challenge. The host completes
+both pipe ends, including on failure.
 
 For direct parsing, core `FrontendParser.TryParse(ReadOnlySequence<byte>, out message,
 out consumed, maxFrameBytes)` accepts segmented input. The optional limit defaults
