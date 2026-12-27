@@ -28,7 +28,21 @@ public sealed class FrontendMessageReader
     }
 
     /// <summary>Returns null at clean EOF. Close the connection on malformed or truncated input.</summary>
-    public async ValueTask<Message?> ReadAsync(CancellationToken cancellationToken = default)
+    public ValueTask<Message?> ReadAsync(CancellationToken cancellationToken = default)
+        => Telemetry.Tracing ? ReadTracedAsync(cancellationToken) : ReadCoreAsync(cancellationToken);
+
+    private async ValueTask<Message?> ReadTracedAsync(CancellationToken cancellationToken)
+    {
+        using var read = Telemetry.Trace("pgnoli.read");
+        try { return await ReadCoreAsync(cancellationToken).ConfigureAwait(false); }
+        catch (Exception error)
+        {
+            read.Fail(error);
+            throw;
+        }
+    }
+
+    private async ValueTask<Message?> ReadCoreAsync(CancellationToken cancellationToken)
     {
         while (true)
         {
@@ -58,6 +72,7 @@ public sealed class FrontendMessageReader
                 {
                     if (buffer.IsEmpty)
                         return null;
+                    Telemetry.Error("truncated");
                     throw new EndOfStreamException($"Incomplete frontend frame ({buffer.Length} bytes).");
                 }
             }

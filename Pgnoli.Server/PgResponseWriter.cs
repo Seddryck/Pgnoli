@@ -13,6 +13,7 @@ public sealed class PgResponseWriter
     private PgResultSet? active;
     private QueryResult? outcome;
     private bool terminal;
+    private Telemetry.TraceScope resultTrace;
 
     // A rebind creates a new portal. Closing or dropping a portal releases its count.
     private sealed class Progress { public ulong Count; }
@@ -32,10 +33,30 @@ public sealed class PgResponseWriter
         return QueryResult.Stream(async (output, token) =>
         {
             var response = new PgResponseWriter(output);
-            await write(response, token);
-            response.terminal = true;
-            return response.outcome ?? throw new InvalidOperationException("The response was not completed.");
+            using var trace = Telemetry.Trace("pgnoli.response");
+            try
+            {
+                await write(response, token);
+                response.terminal = true;
+                if (response.outcome?.Error != null)
+                    trace.Fail();
+                return response.outcome ?? throw new InvalidOperationException("The response was not completed.");
+            }
+            catch (Exception error)
+            {
+                response.resultTrace.Fail(error);
+                trace.Fail(error);
+                throw;
+            }
+            finally { response.EndResult(); }
         });
+    }
+
+    private void EndResult()
+    {
+        resultTrace.Activity?.SetTag("rows", (long)(active?.RowsWritten ?? 0));
+        resultTrace.Dispose();
+        resultTrace = default;
     }
 
     internal SessionContext Session => output.Session;
@@ -69,6 +90,7 @@ public sealed class PgResponseWriter
             throw new ArgumentException("Expected at least one result column.");
         var rows = Session.UseRows(fields);
         outcome = null;
+        resultTrace = Telemetry.Trace("pgnoli.result");
         active = new PgResultSet(this, rows);
         if (portal == null)
             await output.WriteAsync(schema!, token);
@@ -81,6 +103,7 @@ public sealed class PgResponseWriter
     internal ValueTask FinishAsync(ulong count, bool suspend, CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
+        EndResult();
         if (portal != null)
         {
             var progress = suspended.GetOrCreateValue(portal);
@@ -128,6 +151,7 @@ public sealed class PgResponseWriter
         token.ThrowIfCancellationRequested();
         if (terminal)
             throw new InvalidOperationException("The response has ended.");
+        resultTrace.Fail();
         active?.End();
         if (portal != null)
             suspended.Remove(portal);

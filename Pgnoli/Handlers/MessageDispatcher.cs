@@ -47,11 +47,32 @@ public sealed class MessageDispatcher : IDisposable
         return RunAsync(null, result, token);
     }
 
+    private Telemetry.TraceScope TraceExchange(Message? request)
+    {
+        if (!Telemetry.Tracing) return default;
+        return Telemetry.Trace(request switch
+        {
+            Startup or SslRequest => "pgnoli.startup",
+            Query => "pgnoli.query",
+            Sync when Session?.AwaitingSync == true => "pgnoli.recovery",
+            null => "pgnoli.copy.end",
+            _ when ExpectedResponse != null => "pgnoli.authentication",
+            Terminate => "pgnoli.terminate",
+            _ => "pgnoli.extended"
+        }, request);
+    }
+
+    private bool ShouldFlush(ProtocolTransition step)
+        => step.Action == ProtocolAction.Flush || ExpectedResponse != null ||
+            step.Frames.LastOrDefault() is ReadyForQuery ||
+            (step.Action == ProtocolAction.Terminate && step.Frames.Count > 0);
+
     private async ValueTask<ProtocolAction> RunAsync(Message? request, QueryResult? copy, CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
         if (Interlocked.Exchange(ref busy, 1) != 0)
             throw new InvalidOperationException("Await the current dispatch before starting another.");
+        using var exchange = TraceExchange(request);
         try
         {
             ProtocolTransition step;
@@ -62,22 +83,29 @@ public sealed class MessageDispatcher : IDisposable
                 step = await FinishAsync(protocol.EndCopy().Action, copy, token);
             }
             else
-                step = await HandleAsync(protocol.Receive(request!), request!, token);
+            {
+                var received = protocol.Receive(request!);
+                step = Telemetry.Tracing
+                    ? await HandleAsync(received, request!, token)
+                    : await DispatchCoreAsync(received, request!, token);
+            }
 
+            if (step.IsError)
+                exchange.Fail();
+            exchange.Activity?.SetTag("awaiting_sync", Session?.AwaitingSync == true);
             foreach (var frame in step.Frames)
                 await WriteAsync(frame, token);
 
-            if (step.Action == ProtocolAction.Flush || ExpectedResponse != null ||
-                step.Frames.LastOrDefault() is ReadyForQuery ||
-                (step.Action == ProtocolAction.Terminate && step.Frames.Count > 0))
+            if (ShouldFlush(step))
             {
                 token.ThrowIfCancellationRequested();
                 await output.FlushAsync(token);
             }
             return step.Action;
         }
-        catch
+        catch (Exception error)
         {
+            exchange.Fail(error);
             // A hook or write may have had partial effects. Never retry this connection.
             Dispose();
             throw;
@@ -86,6 +114,25 @@ public sealed class MessageDispatcher : IDisposable
     }
 
     private async ValueTask<ProtocolTransition> HandleAsync(ProtocolTransition step, Message request, CancellationToken token)
+    {
+        using var dispatch = Telemetry.Trace(step.Action == ProtocolAction.Authenticate
+            ? "pgnoli.authenticate" : "pgnoli.dispatch", request);
+        dispatch.Activity?.SetTag("action", step.Action.ToString());
+        try
+        {
+            var result = await DispatchCoreAsync(step, request, token);
+            if (result.IsError)
+                dispatch.Fail();
+            return result;
+        }
+        catch (Exception error)
+        {
+            dispatch.Fail(error);
+            throw;
+        }
+    }
+
+    private async ValueTask<ProtocolTransition> DispatchCoreAsync(ProtocolTransition step, Message request, CancellationToken token)
     {
         var session = Session!;
         switch (step.Action)
@@ -165,15 +212,8 @@ public sealed class MessageDispatcher : IDisposable
             if (result.Producer != null)
                 throw new InvalidOperationException("Expected a final query outcome.");
         }
-        if (result.CopyAdapter != null)
-        {
-            protocol.BeginCopy(result.Kind == Outcome.CopyIn ? ProtocolAction.CopyIn : ProtocolAction.CopyOut);
-            result = await result.CopyAdapter(output, token);
-            token.ThrowIfCancellationRequested();
-            if (result.Kind is not (Outcome.Complete or Outcome.Fail))
-                throw new InvalidOperationException("Expected COPY completion or failure.");
-            protocol.EndCopy();
-        }
+        if (result.CopyAdapter is { } adapter)
+            result = await RunCopyAsync(result.Kind, adapter, token);
         ValidateResult(action, result);
         foreach (var frame in result.Frames)
             await WriteAsync(frame, token);
@@ -188,6 +228,30 @@ public sealed class MessageDispatcher : IDisposable
             Outcome.CopyOut => protocol.BeginCopy(ProtocolAction.CopyOut),
             _ => throw new InvalidOperationException()
         };
+    }
+
+    private async ValueTask<QueryResult> RunCopyAsync(Outcome kind,
+        Func<IMessageOutput, CancellationToken, ValueTask<QueryResult>> adapter, CancellationToken token)
+    {
+        var importing = kind == Outcome.CopyIn;
+        using var transfer = Telemetry.Trace(importing ? "pgnoli.copy.in" : "pgnoli.copy.out");
+        try
+        {
+            protocol.BeginCopy(importing ? ProtocolAction.CopyIn : ProtocolAction.CopyOut);
+            var result = await adapter(output, token);
+            token.ThrowIfCancellationRequested();
+            if (result.Kind is not (Outcome.Complete or Outcome.Fail))
+                throw new InvalidOperationException("Expected COPY completion or failure.");
+            if (result.Kind == Outcome.Fail)
+                transfer.Fail();
+            protocol.EndCopy();
+            return result;
+        }
+        catch (Exception error)
+        {
+            transfer.Fail(error);
+            throw;
+        }
     }
 
     private ValueTask WriteAsync(Message frame, CancellationToken token)
