@@ -76,6 +76,19 @@ public sealed class PgTypeRegistry
             () => new Binary.PayloadHandler<string>(s => Utf8.GetBytes(ValidateText(s)),
                 bytes => ValidateText(Utf8.GetString(bytes))), defaultForClr: false);
 
+        RegisterRange(3904, 23);
+        RegisterMultirange(4451, 3904);
+        RegisterRange(3906, 1700);
+        RegisterMultirange(4532, 3906);
+        RegisterRange(3908, 1114);
+        RegisterMultirange(4533, 3908);
+        RegisterRange(3910, 1184);
+        RegisterMultirange(4534, 3910);
+        RegisterRange(3912, 1082);
+        RegisterMultirange(4535, 3912);
+        RegisterRange(3926, 20);
+        RegisterMultirange(4536, 3926);
+
         RegisterArray(1000, 16);
         RegisterArray(1001, 17);
         RegisterArray(1002, 18);
@@ -104,6 +117,45 @@ public sealed class PgTypeRegistry
         RegisterArray(1231, 1700);
         RegisterArray(2951, 2950);
         RegisterArray(3807, 3802);
+    }
+
+    /// <summary>Register a range using the formats and modifier of an existing subtype.</summary>
+    public PgRangeType RegisterRange(int rangeOid, int subtypeOid)
+    {
+        var scalar = Lookup(subtypeOid);
+        var type = new PgRangeType(rangeOid, scalar.Type);
+        Register<PgRange>(type, scalar.Text == null ? null : style =>
+        {
+            var codec = new Text.RangeCodec(subtypeOid, scalar.Text(style, scalar.Type.TypeModifier));
+            return new Text.ValueHandler<PgRange>(codec.Format, codec.Parse);
+        }, scalar.Binary == null ? null : () =>
+        {
+            var codec = new Binary.RangeCodec(subtypeOid, scalar.Binary(scalar.Type.TypeModifier));
+            return new Binary.PayloadHandler<PgRange>(codec.Encode, codec.Decode);
+        }, defaultForClr: false);
+        return type;
+    }
+
+    /// <summary>Register a multirange for a previously registered range OID.</summary>
+    public PgMultirangeType RegisterMultirange(int multirangeOid, int rangeOid)
+    {
+        var range = Lookup(rangeOid);
+        if (range.Type is not PgRangeType rangeType)
+            throw new ArgumentException("Expected a registered range OID.", nameof(rangeOid));
+        var type = new PgMultirangeType(multirangeOid, rangeType);
+        var subtype = rangeType.Subtype;
+        int oid = subtype.DataTypeObjectId;
+        var scalar = Lookup(oid);
+        Register<PgMultirange>(type, scalar.Text == null ? null : style =>
+        {
+            var codec = new Text.RangeCodec(oid, scalar.Text(style, subtype.TypeModifier));
+            return new Text.ValueHandler<PgMultirange>(codec.FormatMany, codec.ParseMany);
+        }, range.Binary == null ? null : () =>
+        {
+            var codec = new Binary.MultirangeCodec(oid, range.Binary(rangeType.TypeModifier));
+            return new Binary.PayloadHandler<PgMultirange>(codec.Encode, codec.Decode);
+        }, defaultForClr: false);
+        return type;
     }
 
     /// <summary>Register a comma-delimited array using the formats available for an existing scalar OID.</summary>

@@ -51,6 +51,11 @@ Use the array OID from your database in place of 51002. Pass `codes` as the
 field type and build a `PgArray` with element OID 51001. This example supports
 binary arrays because the product code provides only a binary handler.
 
+For ranges of product codes, call `registry.RegisterRange(51003, 51001)`
+and then `registry.RegisterMultirange(51004, 51003)` with your database's OIDs.
+Use the returned metadata for each field. Both inherit the binary-only mapping.
+A value such as `new PgRange(51001, new ProductCode(42), null)` has no upper bound.
+
 Review [type selection](types.md) and configure `PgTypeRegistry` before creating your session.
 
 Run `dotnet test Pgnoli.ConsumerTests -f net8.0 --filter FullyQualifiedName~ExtensionTest`

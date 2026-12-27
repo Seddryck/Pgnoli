@@ -81,6 +81,25 @@ DateStyle. Create another when any of those change. Send the matching
 [batch example](results.md) and
 [registration rules](design.md#type-registration). Try a [custom binary handler](extensions.md#a-private-binary-type).
 
+## Ranges and multiranges
+
+Select the field explicitly with `registry.GetTypeByOid(3904)` for int4range,
+for example. Both formats use the subtype handler. The first argument to
+`new PgRange(23, 1, 5)` is the subtype OID. This represents `[1,5)`.
+Pass `lowerInclusive` and `upperInclusive` to change the bounds. A null endpoint
+is unbounded. `PgRange.Empty(23)` and `new PgMultirange(23, Array.Empty<PgRange>())`
+are distinct from SQL NULL. Members retain their order and boundaries.
+PostgreSQL may normalize them on the server.
+
+| Subtype OID | PgRange | PgMultirange |
+| --- | --- | --- |
+| 23 | [int4range (3904)](types-matrix.md#oid-3904) | [int4multirange (4451)](types-matrix.md#oid-4451) |
+| 1700 | [numrange (3906)](types-matrix.md#oid-3906) | [nummultirange (4532)](types-matrix.md#oid-4532) |
+| 1114 | [tsrange (3908)](types-matrix.md#oid-3908) | [tsmultirange (4533)](types-matrix.md#oid-4533) |
+| 1184 | [tstzrange (3910)](types-matrix.md#oid-3910) | [tstzmultirange (4534)](types-matrix.md#oid-4534) |
+| 1082 | [daterange (3912)](types-matrix.md#oid-3912) | [datemultirange (4535)](types-matrix.md#oid-4535) |
+| 20 | [int8range (3926)](types-matrix.md#oid-3926) | [int8multirange (4536)](types-matrix.md#oid-4536) |
+
 ## Custom types
 
 Try [a product code with value 42](extensions.md#a-private-binary-type)
