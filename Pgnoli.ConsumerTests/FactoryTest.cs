@@ -14,6 +14,10 @@ public class FactoryTest
     [Test]
     public void DirectFactoriesPreserveBuilderBytes()
     {
+        Check(Flush.Create(), Flush.Message.Build());
+        Check(EmptyQueryResponse.Create(), EmptyQueryResponse.Message.Build());
+        Check(NoData.Create(), NoData.Message.Build());
+        Check(PortalSuspended.Create(), PortalSuspended.Message.Build());
         Check(Sync.Create(), Sync.Message.Build());
         Check(Terminate.Create(), Terminate.Message.Build());
         Check(ParseComplete.Create(), ParseComplete.Message.Build());

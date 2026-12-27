@@ -12,6 +12,7 @@ public class StreamingTest
 {
     private readonly FrontendParser parser = new();
 
+    [TestCase("4800000004")]
     [TestCase("0000000804D2162F")]
     [TestCase("510000000D53454C454354203100")]
     [TestCase("0000001B0003000075736572007500646174616261736500640000")]
