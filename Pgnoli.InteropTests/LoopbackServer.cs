@@ -25,7 +25,7 @@ internal static class LoopbackServer
     }
 
     public static async Task RunAsync(Func<IMessageOutput, MessageDispatcher> connect,
-        Func<int, CancellationToken, Task> client, Action<string> trace)
+        Func<int, CancellationToken, Task> client, Action<string> trace, bool allowDisconnect = false)
     {
         using var listener = new TcpListener(IPAddress.Loopback, 0);
         listener.Start();
@@ -50,7 +50,8 @@ internal static class LoopbackServer
                         return;
                     reader.ExpectedResponse = dispatcher.ExpectedResponse ?? AuthenticationResponse.Password;
                 }
-                throw new EndOfStreamException("Disconnected without Terminate");
+                if (!allowDisconnect)
+                    throw new EndOfStreamException("Disconnected without Terminate");
             }
             finally
             {

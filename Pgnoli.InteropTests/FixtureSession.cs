@@ -17,6 +17,8 @@ internal sealed class FixtureSession : IDisposable
         => dispatcher = new MessageDispatcher(output, authentication: new Login(),
             simple: new Simple(this), extended: new Extended(this));
 
+    public Func<string, QueryResult>? Export { get; init; }
+
     public List<string> Trace { get; } = [];
 
     private record Result(string Sql, EncodingFormat[] Formats)
@@ -83,7 +85,11 @@ internal sealed class FixtureSession : IDisposable
     private sealed class Simple(FixtureSession owner) : SimpleQueryHandler
     {
         public override ValueTask<QueryResult> ExecuteAsync(SessionContext session, Query query, CancellationToken token)
-            => new(owner.ExecuteResult(new Result(Normalize(query.Payload.Sql), []), true));
+        {
+            var sql = Normalize(query.Payload.Sql);
+            return new(sql.StartsWith("copy ") && owner.Export != null
+                ? owner.Export(sql) : owner.ExecuteResult(new Result(sql, []), true));
+        }
     }
 
     private sealed class Extended(FixtureSession owner) : ExtendedQueryHandler

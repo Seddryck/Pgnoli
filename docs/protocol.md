@@ -186,7 +186,7 @@ execution action. Continue from the current statement without executing it
 again. Write the COPY completion, finish any remaining simple statements
 and call `Succeed()`. On CopyFail or a stream error call `Fail(error)` directly.
 
-The [COPY messages](messages.md#copy-exchanges) provide both directions.
+The frontend and backend parsers both decode CopyData and CopyDone.
 The adapter handles client data, done and failure before ordinary dispatch.
 See [PostgreSQL message flow](https://www.postgresql.org/docs/current/protocol-flow.html)
 for the wire exchanges.
@@ -221,6 +221,8 @@ The dispatcher and all four handlers ship in Pgnoli.
    The adapter owns COPY frames and payload transfer. After streaming, call
    `EndCopyAsync` once with the final command result or failure. A simple query
    receives readiness immediately. An extended exchange waits for Sync.
+   For [chunked exports](design.md#chunked-copy-to-stdout), return
+   `CopyOutStream.Export` instead. It handles the handoff and completion.
 
 To bypass these hooks, use the [connection loop](#replace-the-connection-loop)
 above with `ProtocolStateMachine`, or drive the parsers and serializers directly.

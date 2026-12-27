@@ -282,3 +282,43 @@ writing to a closed result throws. Propagate producer, cancellation and output
 exceptions and close the connection without retrying partial writes.
 For custom framing use the low-level serializers and your own connection loop.
 Adapters for data readers, tables and Arrow are outside the writer.
+
+## Chunked COPY TO STDOUT
+
+For clients that read across frame boundaries, return `CopyOutStream.Export`
+from a simple Query or extended Execute handler. This opt-in extension uses
+`Pgnoli.Server`, `Pgnoli.Handlers` and `Pgnoli.Messages`. Here the caller
+supplies a readable stream of two-column CSV and a logical row count.
+
+{{sample:copy-out}}
+
+{{sequence:Query CopyOutResponse CopyData:zero-or-more CopyDone CommandComplete ReadyForQuery}}
+
+The producer can also await `destination.WriteAsync(bytes, token)` directly.
+Keep the source open until dispatch finishes. The destination is write-only
+and non-seekable. It combines short writes into 64 KiB payloads by default.
+Set `payloadSize` in bytes to tune the limit. Await writes sequentially for
+backpressure. `FlushAsync` sends any partial chunk and flushes the transport.
+
+Return the logical row count to send any remaining data, CopyDone and
+`COPY n`. The dispatcher handles completion once and waits for Sync after
+Execute. Leave disposal to the adapter. Throwing or disposing early aborts
+the producer, discards buffered bytes and sends an error. Cancellation of
+dispatch or a transport failure ends dispatch. Close the connection in that
+case. The stream never owns the connection. For input, a host adapter reads
+frontend CopyData until CopyDone (success) or CopyFail (abort).
+
+[PostgreSQL's backend CopyData format](https://www.postgresql.org/docs/17/protocol-message-formats.html#PROTOCOL-MESSAGE-FORMATS-COPYDATA)
+specifies one frame per row. Use the manual adapter and create a backend
+`CopyData` per row for those clients. With chunking, CSV producers supply
+all encoded text and separators, including CRLF. A single record can span
+frames and one frame can contain several records.
+
+For a custom Arrow export, use binary metadata and write a complete Arrow IPC
+stream with schema, batches and end marker. Pgnoli adds no PostgreSQL tuple
+framing or `PGCOPY` signature. Use Npgsql's `BeginRawBinaryCopyAsync` with
+an Arrow reader that leaves the stream open. After Arrow ends, read the raw
+stream to EOF to detect a late server error. The structured binary exporter
+expects PostgreSQL binary tuples. The loopback tests use Npgsql 10.0.3 and
+Apache.Arrow 23.0.0. Successful exports allow another command on the same
+connection. In the late error case this Npgsql version closes the connection.

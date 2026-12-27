@@ -34,6 +34,125 @@ public class DispatcherTest
             CancellationToken token) => new(AuthenticationResult.Accept());
     }
 
+    private sealed class Export : SimpleQueryHandler
+    {
+        public QueryResult Result = null!;
+        public override ValueTask<QueryResult> ExecuteAsync(SessionContext session, Query query, CancellationToken token)
+            => new(Result);
+    }
+
+    private sealed class ShortSource : Stream
+    {
+        private int remaining;
+        public ShortSource(int length) => remaining = length;
+        public override int Read(byte[] buffer, int offset, int count)
+        {
+            if (remaining == 0 || count == 0) return 0;
+            buffer[offset] = (byte)remaining--;
+            return 1;
+        }
+        public override bool CanRead => true;
+        public override bool CanSeek => false;
+        public override bool CanWrite => false;
+        public override long Length => throw new NotSupportedException();
+        public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+        public override void Flush() { }
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException();
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+    }
+
+    // sample:copy-out
+    public static QueryResult ExportCsv(Stream source, ulong rows)
+    {
+        var format = new CopyFormat(EncodingFormat.Text, EncodingFormat.Text, EncodingFormat.Text);
+        return CopyOutStream.Export(format, async (destination, token) =>
+        {
+            await source.CopyToAsync(destination, token);
+            return rows;
+        });
+    }
+    // end-sample
+
+    [Test]
+    public async Task CopyCsvLeavesSourceOpen()
+    {
+        using var source = new MemoryStream(System.Text.Encoding.UTF8.GetBytes("1,a\r\n2,b\r\n"));
+        var output = new Output();
+        var export = new Export { Result = ExportCsv(source, 2) };
+        using var dispatcher = new MessageDispatcher(output, authentication: new TestLogin(), simple: export);
+        await dispatcher.DispatchAsync(Startup.Message("u", "d").Build());
+        output.Trace.Clear();
+        await dispatcher.DispatchAsync(Query.Create("COPY t TO STDOUT WITH (FORMAT CSV)"));
+        Assert.That(source.CanRead, Is.True);
+        Assert.That(output.Trace, Is.EqualTo(new[]
+        {
+            "480000000B00000200000000", "640000000E312C610D0A322C620D0A", "6300000004",
+            "430000000B434F5059203200", "5A0000000549", "flush"
+        }));
+    }
+
+    [TestCase(0)]
+    [TestCase(4)]
+    [TestCase(5)]
+    public async Task CopyToPreservesShortReads(int length)
+    {
+        var output = new Output();
+        var format = new CopyFormat(EncodingFormat.Binary, EncodingFormat.Binary);
+        CopyOutStream? captured = null;
+        var export = new Export
+        {
+            Result = CopyOutStream.Export(format, async (stream, token) =>
+            {
+                captured = stream;
+                Assert.That(stream.Format, Is.SameAs(format));
+                Assert.That(stream.CanRead || stream.CanSeek, Is.False);
+                Assert.That(stream.CanWrite, Is.True);
+                Assert.Throws<NotSupportedException>(() => stream.ReadByte());
+                Assert.Throws<NotSupportedException>(() => stream.Seek(0, SeekOrigin.Begin));
+                Assert.Throws<NotSupportedException>(() => stream.SetLength(0));
+                using var source = new ShortSource(length);
+                await source.CopyToAsync(stream, token);
+                return 0;
+            }, 2)
+        };
+        using var dispatcher = new MessageDispatcher(output, authentication: new TestLogin(), simple: export);
+        await dispatcher.DispatchAsync(Startup.Message("u", "d").Build());
+        output.Trace.Clear();
+        await dispatcher.DispatchAsync(Query.Create("COPY t TO STDOUT"));
+        var expected = new List<string> { "48000000090100010001" };
+        if (length == 4) expected.AddRange(new[] { "64000000060403", "64000000060201" });
+        if (length == 5) expected.AddRange(new[] { "64000000060504", "64000000060302", "640000000501" });
+        expected.AddRange(new[] { "6300000004", "430000000B434F5059203000", "5A0000000549", "flush" });
+        Assert.That(output.Trace, Is.EqualTo(expected));
+        Assert.That(captured!.CanWrite, Is.False);
+        Assert.Throws<ObjectDisposedException>(() => captured.WriteByte(1));
+    }
+
+    [Test]
+    public async Task CopyDisposalAbortsWithoutClosingConnection()
+    {
+        var output = new Output();
+        var export = new Export
+        {
+            Result = CopyOutStream.Export(new CopyFormat(EncodingFormat.Text), async (stream, token) =>
+            {
+                Assert.That(stream.PayloadSize, Is.EqualTo(65536));
+                await stream.WriteAsync(new byte[] { 1 }, token);
+                await stream.FlushAsync(token);
+                await stream.DisposeAsync();
+                return 1;
+            })
+        };
+        using var dispatcher = new MessageDispatcher(output, authentication: new TestLogin(), simple: export);
+        await dispatcher.DispatchAsync(Startup.Message("u", "d").Build());
+        output.Trace.Clear();
+        await dispatcher.DispatchAsync(Query.Create("COPY t TO STDOUT"));
+        export.Result = QueryResult.Complete(CommandComplete.Create("BEGIN"));
+        await dispatcher.DispatchAsync(Query.Create("BEGIN"));
+        Assert.That(output.Trace.Select(s => s[..2]), Is.EqualTo(new[] { "48", "64", "fl", "45", "5A", "fl", "43", "5A", "fl" }));
+    }
+
     private sealed class Results : SimpleQueryHandler
     {
         public int Resolutions;

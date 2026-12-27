@@ -26,6 +26,12 @@ public sealed class QueryResult
         => new(Outcome.Fail, preceding, error ?? throw new ArgumentNullException(nameof(error)));
     public static QueryResult Suspend(params Message[] rows) => new(Outcome.Suspend, rows);
     public static QueryResult CopyIn() => new(Outcome.CopyIn, Array.Empty<Message>());
+    internal Func<IMessageOutput, CancellationToken, ValueTask<QueryResult>>? Export { get; private init; }
+
+    /// <summary>Run a COPY adapter inside dispatch. Write only COPY frames and return one completion or error.</summary>
+    public static QueryResult CopyOut(Func<IMessageOutput, CancellationToken, ValueTask<QueryResult>> export)
+        => new(Outcome.CopyOut, Array.Empty<Message>()) { Export = export ?? throw new ArgumentNullException(nameof(export)) };
+
     public static QueryResult CopyOut() => new(Outcome.CopyOut, Array.Empty<Message>());
 }
 

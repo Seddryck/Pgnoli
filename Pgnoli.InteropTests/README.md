@@ -1,9 +1,15 @@
 # Real-client interoperability
 
-Each test opens one unencrypted connection to an ephemeral IPv4 loopback port.
+Each scenario opens one unencrypted connection to an ephemeral IPv4 loopback port.
 The server uses the public Pgnoli parser and serializers. It accepts only the
 fixture commands and needs no PostgreSQL installation or database credentials.
 The 30-second limit covers startup, client execution and shutdown.
+
+The Npgsql job also runs `CopyTests.Npgsql` on .NET 10 with test-only Apache.Arrow
+23.0.0. It exports UTF-8 CSV in one frame and one-byte chunks, then three Arrow
+IPC batches in one frame, 64 KiB chunks and 97-byte chunks. Each successful
+export is followed by SELECT 42. A final scenario checks that a server error
+after the Arrow end marker reaches the raw reader.
 
 ## Scenario matrix
 

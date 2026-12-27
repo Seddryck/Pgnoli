@@ -5,6 +5,7 @@
     <IsTestProject>true</IsTestProject>
   </PropertyGroup>
   <ItemGroup>
+    <PackageReference Include="Apache.Arrow" Version="23.0.0" />
     <PackageReference Include="Npgsql" Version="10.0.3" />
     <None Update="clients/**/*" CopyToOutputDirectory="PreserveNewest" />
     <ProjectReference Include="..\Pgnoli\Pgnoli.csproj" />

@@ -1,3 +1,4 @@
+using Pgnoli.Messages.Backend.Copy;
 using Pgnoli.Handlers;
 using Pgnoli.Messages;
 using Pgnoli.Messages.Backend.Query;
@@ -16,7 +17,7 @@ public sealed class PgResponseWriterTest
         public ValueTask WriteAsync(Message message, CancellationToken token)
         {
             Frames.Add(Convert.ToHexString(message.GetBytes()));
-            return message is DataRow && OnRow != null ? OnRow() : default;
+            return message is DataRow or CopyData && OnRow != null ? OnRow() : default;
         }
         public ValueTask FlushAsync(CancellationToken token) => default;
         public string Tags => string.Concat(Frames.Select(hex => (char)Convert.ToByte(hex[..2], 16)));
@@ -146,6 +147,97 @@ public sealed class PgResponseWriterTest
             }
         }, cancellation.Token));
         Assert.That(sink.Tags, Is.EqualTo("TD"));
+    }
+
+    private sealed class Export : ExtendedQueryHandler
+    {
+        public bool Fail;
+        public override ValueTask<QueryResult> ExecuteAsync(SessionContext session, Execute execute, CancellationToken token)
+            => new(CopyOutStream.Export(new CopyFormat(EncodingFormat.Text), async (stream, ct) =>
+            {
+                await stream.WriteAsync(new byte[] { 1, 2, 3 }, ct);
+                if (Fail)
+                    throw new IOException();
+                return 17;
+            }, 2));
+    }
+
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task CopyWaitsForSync(bool fail)
+    {
+        var sink = new Sink();
+        using var dispatcher = new MessageDispatcher(sink, authentication: new Login(), extended: new Export { Fail = fail });
+        await dispatcher.DispatchAsync(Startup.Message("u", "d").Build());
+        sink.Frames.Clear();
+        await dispatcher.DispatchAsync(Parse.Sql("COPY t TO STDOUT").Build());
+        await dispatcher.DispatchAsync(Bind.UnnamedPortal.Build());
+        await dispatcher.DispatchAsync(Execute.Create("", 0));
+        Assert.That(sink.Tags, Is.EqualTo(fail ? "12HdE" : "12HddcC"));
+        if (fail)
+            await dispatcher.DispatchAsync(Execute.Create("", 0));
+        await dispatcher.DispatchAsync(Sync.Create());
+        Assert.That(sink.Tags, Is.EqualTo(fail ? "12HdEZ" : "12HddcCZ"));
+    }
+
+    private sealed class SimpleExport : SimpleQueryHandler
+    {
+        public QueryResult Result = null!;
+        public override ValueTask<QueryResult> ExecuteAsync(SessionContext session, Query query, CancellationToken token)
+            => new(Result);
+    }
+
+    private static async Task ExportAsync(Sink sink, Func<CopyOutStream, CancellationToken, ValueTask<ulong>> produce,
+        CancellationToken token = default)
+    {
+        var handler = new SimpleExport { Result = CopyOutStream.Export(new CopyFormat(EncodingFormat.Text), produce, 2) };
+        using var dispatcher = new MessageDispatcher(sink, authentication: new Login(), simple: handler);
+        await dispatcher.DispatchAsync(Startup.Message("u", "d").Build());
+        sink.Frames.Clear();
+        await dispatcher.DispatchAsync(Query.Create("COPY t TO STDOUT"), token);
+    }
+
+    [Test]
+    public async Task CopyAwaitsSinkBeforeReadingMore()
+    {
+        var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var sink = new Sink { OnRow = () => new ValueTask(gate.Task) };
+        var task = ExportAsync(sink, async (stream, token) =>
+        {
+            await stream.WriteAsync(new byte[] { 0, 1, 2, 3 }, token);
+            return 7;
+        });
+        Assert.That(task.IsCompleted, Is.False);
+        Assert.That(sink.Tags, Is.EqualTo("Hd"));
+        gate.SetResult();
+        await task;
+        Assert.That(sink.Frames, Is.EqualTo(new[]
+        {
+            "4800000007000000", "64000000060001", "64000000060203", "6300000004",
+            "430000000B434F5059203700", "5A0000000549"
+        }));
+    }
+
+    [Test]
+    public void CopyTransportFailureAndCancellationStopDispatch()
+    {
+        var sink = new Sink { OnRow = () => throw new IOException() };
+        Assert.ThrowsAsync<IOException>(() => ExportAsync(sink, async (stream, token) =>
+        {
+            await stream.WriteAsync(new byte[2], token);
+            return 1;
+        }));
+        Assert.That(sink.Tags, Is.EqualTo("Hd"));
+
+        using var cancellation = new CancellationTokenSource();
+        sink.OnRow = null;
+        Assert.ThrowsAsync<OperationCanceledException>(() => ExportAsync(sink, async (stream, token) =>
+        {
+            await stream.WriteAsync(new byte[3], token);
+            cancellation.Cancel();
+            return 1;
+        }, cancellation.Token));
+        Assert.That(sink.Tags, Is.EqualTo("Hd"));
     }
 
     private sealed class Extended : ExtendedQueryHandler
