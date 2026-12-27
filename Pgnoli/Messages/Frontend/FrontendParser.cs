@@ -56,6 +56,7 @@ public class FrontendParser
             Query.Describe.Code             => new Query.Describe(bytes),
             Query.Execute.Code              => new Query.Execute(bytes),
             Query.Parse.Code                => new Query.Parse(bytes),
+            Query.Flush.Code                => new Query.Flush(bytes),
             Query.Sync.Code                 => new Query.Sync(bytes),
             Query.Query.Code                => new Query.Query(bytes),
             Handshake.Terminate.Code        => new Handshake.Terminate(bytes),

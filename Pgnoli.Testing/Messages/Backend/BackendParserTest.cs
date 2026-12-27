@@ -1,6 +1,8 @@
 ﻿using Pgnoli.Options.DateStyles;
 using Pgnoli.Messages;
 using Pgnoli.Messages.Backend;
+using Pgnoli.Messages.Backend.Handshake;
+using Commands = Pgnoli.Messages.Frontend.Query;
 using Pgnoli.Messages.Backend.Authentication;
 using Pgnoli.Messages.Backend.Query;
 using Pgnoli.Types.TypeHandlers;
@@ -59,6 +61,70 @@ namespace Pgnoli.Testing.Messages.Backend
         [TestCase("74000000060001", typeof(BufferOverflowException))]
         public void RejectsInvalidFrames(string hex, Type error)
             => Assert.Throws(error, () => new BackendParser(new StubContext()).Parse(Convert.FromHexString(hex)));
+
+        [TestCase("4900000004", typeof(EmptyQueryResponse))]
+        [TestCase("6E00000004", typeof(NoData))]
+        [TestCase("7300000004", typeof(PortalSuspended))]
+        public void QueryResponseHasNoPayload(string hex, Type type)
+        {
+            var bytes = Convert.FromHexString(hex);
+            var parser = new BackendParser(new StubContext());
+            var result = parser.Parse(bytes);
+            Assert.That(result, Is.TypeOf(type));
+            Assert.That(result.Length, Is.EqualTo(4));
+            Assert.That(result.Read(), Is.EqualTo(5));
+            Assert.That(MessageSerializer.Serialize(result), Is.EqualTo(bytes));
+            var extra = Convert.FromHexString(hex[..2] + "0000000500");
+            Assert.Throws<MessageNotFullyConsumedException>(() => parser.Parse(extra));
+        }
+
+        [Test]
+        public void EmptySimpleQueryReturnsReadyWithoutCommandComplete()
+        {
+            var query = Commands.Query.Create(string.Empty);
+            Assert.That(query.GetBytes(), Is.EqualTo(Convert.FromHexString("510000000500")));
+            Assert.That(EmptyQueryResponse.Message.Build().GetBytes(), Is.EqualTo(Convert.FromHexString("4900000004")));
+            AssertResponses("49000000045A0000000549", typeof(EmptyQueryResponse), typeof(ReadyForQuery));
+        }
+
+        [Test]
+        public void DescribeStatementWithoutResultColumns()
+        {
+            Assert.That(NoData.Message.Build().GetBytes(), Is.EqualTo(Convert.FromHexString("6E00000004")));
+            AssertResponses("3100000004740000000600006E00000004", typeof(ParseComplete), typeof(ParameterDescription), typeof(NoData));
+        }
+
+        [Test]
+        public void LimitedExecuteSuspendsThenResumesPortal()
+        {
+            var parser = new Pgnoli.Messages.Frontend.FrontendParser();
+            var bytes = Convert.FromHexString("450000000A7000000000014800000004450000000A7000000000005300000004");
+            var first = (Commands.Execute)parser.Parse(bytes, 0, out var offset);
+            Assert.That(first.Payload.MaxRowCount, Is.EqualTo(1));
+            Assert.That(parser.Parse(bytes, offset, out var flushed), Is.TypeOf<Commands.Flush>());
+            offset += flushed;
+            Assert.That(PortalSuspended.Message.Build().GetBytes(), Is.EqualTo(Convert.FromHexString("7300000004")));
+            AssertResponses("440000000E000100000004000000017300000004", typeof(DataRow), typeof(PortalSuspended));
+
+            var next = (Commands.Execute)parser.Parse(bytes, offset, out var executed);
+            Assert.That(next.Payload.Name, Is.EqualTo(first.Payload.Name));
+            Assert.That(next.Payload.MaxRowCount, Is.Zero);
+            Assert.That(parser.Parse(bytes, offset + executed, out _), Is.TypeOf<Commands.Sync>());
+            AssertResponses("430000000D53454C4543542031005A0000000549", typeof(CommandComplete), typeof(ReadyForQuery));
+        }
+
+        private static void AssertResponses(string hex, params Type[] types)
+        {
+            var remaining = Convert.FromHexString(hex);
+            var parser = new BackendParser(new StubContext());
+            foreach (var type in types)
+            {
+                var response = parser.Parse(remaining);
+                Assert.That(response, Is.TypeOf(type));
+                remaining = remaining[response.Read()..];
+            }
+            Assert.That(remaining, Is.Empty);
+        }
 
         private sealed class MutableDateStyle : IDateStyle
         {
