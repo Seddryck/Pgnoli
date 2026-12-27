@@ -1,12 +1,12 @@
-# Extend a server
+# Custom messages and types
 
-Run each example separately in [Program.cs](quickstart.md). Both use the public
+Use a separate [console project](quickstart.md) for each example. Both use the public
 API available to a consuming application.
 
 ## A private message
 
 Suppose both peers agree to a diagnostic marker with tag `~`, length 8 and
-one big-endian Int32. This tag is only an example. Check the [message reference](messages.md)
+one big-endian Int32. This tag is only an example. Check the PostgreSQL message definitions
 for collisions in the relevant direction and phase. Negotiate the extension
 outside the standard exchange. For an opted-in peer, have the host inspect
 the tag at a [frame boundary](concepts.md), buffer the complete bounded frame
@@ -51,7 +51,7 @@ Use the array OID from your database in place of 51002. Pass `codes` as the
 field type and build a `PgArray` with element OID 51001. This example supports
 binary arrays because the product code provides only a binary handler.
 
-Review [type selection](types.md) and [the registry API](xref:Pgnoli.Types.PgTypeRegistry).
+Review [type selection](types.md) and configure `PgTypeRegistry` before creating your session.
 
 Run `dotnet test Pgnoli.ConsumerTests -f net8.0 --filter FullyQualifiedName~ExtensionTest`
 to verify bytes, reuse, NULL handling and rejection cases.

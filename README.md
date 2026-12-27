@@ -12,10 +12,9 @@ authentication, session state and query execution. You choose the query language
 dotnet add package Pgnoli
 ```
 
-[Return 42 from a complete request](https://seddryck.github.io/Pgnoli/quickstart.html).
-The [consumer test](Pgnoli.ConsumerTests/QuickstartTest.cs) runs the example
-without a socket or database. Continue with [wire framing](https://seddryck.github.io/Pgnoli/concepts.html)
-and the [session tutorials](https://seddryck.github.io/Pgnoli/tutorials.html).
+[Run a local server and connect with psql](https://seddryck.github.io/Pgnoli/quickstart.html).
+Start with `SELECT 42;`, then [bind a parameter](https://seddryck.github.io/Pgnoli/queries.html)
+and [return a table from memory](https://seddryck.github.io/Pgnoli/results.html).
 
 ## About
 

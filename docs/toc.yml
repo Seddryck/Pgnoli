@@ -1,32 +1,44 @@
-- name: Server guide
+- name: Discover Pgnoli
   href: index.md
 - name: Getting started
   href: quickstart.md
-- name: Core concepts
-  href: concepts.md
-- name: Tutorials
+- name: Establishing a connection
   href: tutorials.md
-- name: Messages
-  href: messages.md
-- name: Type system
+- name: Processing queries
+  href: queries.md
+- name: Returning results
+  href: results.md
+- name: Working with data
   href: types.md
-- name: Extensibility
-  href: extensions.md
-- name: Architecture
-  href: design.md
-- name: Compatibility
+- name: Working with the wire
+  href: concepts.md
+- name: Examples
   items:
-  - name: Status and limitations
+  - name: Complete programs
+    href: examples.md
+  - name: Custom messages and types
+    href: extensions.md
+- name: Reference
+  items:
+  - name: Protocol support and limitations
     href: compatibility.md
-  - name: Protocol messages
-    href: messages-matrix.md
-  - name: PostgreSQL types
+  - name: Message catalogue
+    href: messages.md
+  - name: Data type mappings
     href: types-matrix.md
-  - name: Authentication
+  - name: Message support
+    href: messages-matrix.md
+  - name: Authentication support
     href: authentication-matrix.md
   - name: .NET targets and tests
     href: frameworks-matrix.md
-- name: .NET API
-  href: reference.md
-- name: Namespaces
-  href: api/
+  - name: .NET API
+    href: reference.md
+  - name: Namespaces
+    href: api/
+- name: Contributing
+  items:
+  - name: Build and test Pgnoli
+    href: contributing.md
+  - name: Design principles and migration
+    href: design.md

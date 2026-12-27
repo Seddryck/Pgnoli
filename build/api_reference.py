@@ -93,6 +93,9 @@ def generate(stage, manifest, data, archive, download):
              "* Encode rows with <xref:Pgnoli.Messages.Backend.Query.DataRowSerializer>.",
              "* Resolve types with <xref:Pgnoli.Types.PgTypeRegistry>.", "",
              "## Framework differences", "", "Compared " + ", ".join(targets) + ".", ""]
+    if public_backend:
+        lines.insert(lines.index("## Framework differences") - 1,
+                     f"* [Read a server reply](xref:{BACKEND_PARSE}) with <xref:{BACKEND}>.")
     differences = []
     for uid in sorted(set().union(*symbols.values())):
         groups = {}

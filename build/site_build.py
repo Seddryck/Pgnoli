@@ -1,6 +1,6 @@
 """Build from fresh staged inputs. Only the validated web/Pgnoli tree is publishable."""
 import argparse
-from snippets import expand
+from snippets import answer_programs, expand
 from messages import render_messages
 from diagrams import render_exchanges
 from api_reference import generate
@@ -60,33 +60,48 @@ def main():
     parser.add_argument("--serve", action="store_true")
     parser.add_argument("--archive", type=Path)
     parser.add_argument("--checksum", type=Path)
+    parser.add_argument("--guide-only", action="store_true", help="Preview without release assets")
     args = parser.parse_args()
-    (manifest, data), download = resolve(args.archive, args.checksum)
+    if args.guide_only and (args.archive or args.checksum):
+        parser.error("--guide-only cannot be combined with release inputs")
     if OUT.exists():
         shutil.rmtree(OUT)
     stage = OUT / "docs"
     shutil.copytree(ROOT / "docs", stage)
-    page = stage / "quickstart.md"
-    page.write_text(page.read_text(encoding="utf-8").replace("{{version}}", manifest["version"]), encoding="utf-8")
-    matrices(stage, manifest, data)
-    anchors = render_messages(stage, manifest, data)
-    render_exchanges(stage, anchors)
+    exchanges = render_exchanges(stage, link=not args.guide_only)
     expand(stage, ROOT / "Pgnoli.ConsumerTests")
-    generate(stage, manifest, data, args.archive, download)
+    for name, program in answer_programs(stage).items():
+        (stage / "assets" / f"{name}.cs.txt").write_text(program + "\n", encoding="utf-8")
+    if args.guide_only:
+        (stage / "messages.md").unlink()
+        (stage / "compatibility.md").write_text(
+            "# Reference\n\nBuild the full site to view the release reference.\n", encoding="utf-8")
+        toc = stage / "toc.yml"
+        before, reference = toc.read_text(encoding="utf-8").split("- name: Reference\n")
+        _, after = reference.split("- name: Contributing\n")
+        toc.write_text(before + "- name: Reference\n  href: compatibility.md\n- name: Contributing\n"
+                       + after, encoding="utf-8")
+    else:
+        (manifest, data), download = resolve(args.archive, args.checksum)
+        matrices(stage, manifest, data)
+        render_messages(stage, manifest, data)
+        generate(stage, manifest, data, args.archive, download)
     subprocess.run(["dotnet", "docfx", "build", str(stage / "docfx.json"),
                     "--warningsAsErrors"], cwd=ROOT, check=True)
     site = OUT / "web/Pgnoli"
-    tutorial = site / "tutorials.html"
-    html = tutorial.read_text(encoding="utf-8")
-    # DocFX can leave links in raw HTML lists in their original Markdown form.
-    html = html.replace('href="messages.md#', 'href="messages.html#')
-    tutorial.write_text(html.replace("</head>", '<link rel="stylesheet" href="assets/sequence.css"></head>'),
-                        encoding="utf-8")
+    for name in exchanges:
+        tutorial = site / f"{name}.html"
+        html = tutorial.read_text(encoding="utf-8")
+        # DocFX can leave links in raw HTML lists in their original Markdown form.
+        html = html.replace('href="messages.md#', 'href="messages.html#')
+        tutorial.write_text(html.replace("</head>", '<link rel="stylesheet" href="assets/sequence.css"></head>'),
+                            encoding="utf-8")
     check_links(site)
-    for matrix in ("messages", "types", "authentication", "frameworks"):
-        body = (site / f"{matrix}-matrix.html").read_text(encoding="utf-8")
-        if manifest["version"] not in body or manifest["commit"] not in body or "<table" not in body:
-            raise ValueError(f"{matrix}: missing release attribution or table")
+    if not args.guide_only:
+        for matrix in ("messages", "types", "authentication", "frameworks"):
+            body = (site / f"{matrix}-matrix.html").read_text(encoding="utf-8")
+            if manifest["version"] not in body or manifest["commit"] not in body or "<table" not in body:
+                raise ValueError(f"{matrix}: missing release attribution or table")
     if args.serve:
         import http.server
         import os

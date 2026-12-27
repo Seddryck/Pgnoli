@@ -1,14 +1,48 @@
-# Read one frame at a time
+# Working with the wire
 
-A frontend message travels from the client to the server. A backend message
-travels back. Use `FrontendParser` for requests and `BackendParser` for responses.
-Create one backend parser per connection with your own `IMessageContext`.
-The parser reads the context and leaves updates to you. When a `RowDescription`
-describes the next rows, set your context's `FieldDescriptions` to
-`description.Payload.Fields.ToArray()` before parsing the first `DataRow`.
-Keep its `TypeHandlerFactory` in sync with connection settings such as `DateStyle`.
-With a known schema, you can also use `DataRowSerializer.Read` directly. See [wire examples](messages.md). The [message matrix](messages-matrix.md) separates
-dispatch from serialization.
+The [Answer server](quickstart.md) reads a `Query` and writes a
+`RowDescription` followed by a `DataRow`. A traffic inspector sees both
+directions. The same tag `C` means Close from a client and CommandComplete
+from a server.
+
+## Parsing client requests
+
+`FrontendParser` reads the client side of the connection, including the
+untagged startup packet. Use `Parse` for a complete message and `TryParse`
+for the pending bytes in Answer's receive buffer.
+
+## Reading server replies
+
+A `DataRow` carries lengths and values. It gets column names, types and
+formats from the preceding `RowDescription`. You can already inspect a
+known row by passing its frame to `session.UseRows(schema.Payload.Fields).Read(frame)`.
+
+> [!NOTE]
+> The following optional example uses a package with a **public BackendParser**.
+> Skip it if your package keeps that class internal. Answer runs without it.
+
+Use one `BackendParser` per connection. Its `IMessageContext` supplies the current schema and type handlers. Keep the settings in sync with the connection, including `DateStyle`.
+
+Add this local function to `Program.cs` and call `Inspect();` immediately
+after creating `session`. It replays two server frames in memory.
+
+```csharp
+void Inspect()
+{
+    var replies = new Pgnoli.Messages.Backend.BackendParser(session);
+    var schema = RowDescription.Message.With<int>("n", EncodingFormat.Binary).Build();
+    var frame = session.UseRows(schema.Payload.Fields).Build(42).GetBytes();
+
+    var description = (RowDescription)replies.Parse(schema.GetBytes());
+    session.UseRows(description.Payload.Fields);
+    var row = (DataRow)replies.Parse(frame);
+    Console.WriteLine(row.Payload.Values.Single());
+}
+```
+
+The server console prints `42` when the client connects. Apply each new
+description before decoding its rows. Use a separate context when observing
+another connection.
 
 ## Count bytes on the wire
 
@@ -35,7 +69,7 @@ Startup. Other request codes or major versions raise `MessageUnexpectedCodeExcep
 
 ## Handle short reads
 
-Run this in the [console project](quickstart.md). `Parse` expects a complete
+Run this in a separate [console project](quickstart.md). `Parse` expects a complete
 first frame and throws on short input. The second pass simulates two reads.
 
 {{sample:imports receive-loop}}
@@ -50,12 +84,21 @@ The copies here make ownership visible. In a server, bound pending bytes and
 time per frame, then compact the remaining span in a reusable input buffer.
 A parsed message owns its frame. You can reuse the consumed prefix immediately.
 
-## Send an independent response
+## Serializing outgoing messages
 
 Use `ReadyForQuery.Create('I')` for fixed arguments or a fluent builder for
 optional settings or multiple fields. Each build captures a snapshot.
 `GetBytes()` returns an independent copy. Keep that copy until the asynchronous
 write completes. `MessageSerializer.Serialize` encodes the payload afresh.
 Follow the [startup handshake](tutorials.md#startup-and-authentication),
-[simple query](tutorials.md#simple-query) or [extended query](tutorials.md#parameterized-query).
+[simple query](queries.md#simple-queries) or [extended query](queries.md#prepared-statements).
 See [ownership](design.md#snapshot-semantics) and [buffer reuse](design.md#reading-batched-input).
+
+
+## Custom messages
+
+When you control both ends, you can agree on a private tag. Try
+[writing a diagnostic marker](extensions.md#a-private-message) with the
+same integer 42.
+
+[Explore the examples](examples.md).
