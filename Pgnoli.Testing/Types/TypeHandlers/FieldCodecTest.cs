@@ -51,6 +51,19 @@ public class FieldCodecTest
         Assert.Catch(() => handler.Read(ref buffer));
     }
 
+    [Test]
+    public void CharacterOidsUseDifferentWireRepresentations()
+    {
+        Check(18, 'x', "x", "78");
+        Check(18, '\0', "", "00");
+        Check(18, 'é', @"\351", "E9");
+        Reject(18, "C3A9", EncodingFormat.Binary);
+        Reject(18, "é");
+        Check(1042, 'é', "é", "C3A9", 5);
+        Check(1042, "é  ", "é  ", "C3A92020", 7);
+        Check(1042, "abc", "abc", "616263");
+    }
+
     [TestCase(114)]
     [TestCase(3802)]
     [TestCase(142)]
@@ -71,6 +84,8 @@ public class FieldCodecTest
     {
         Check(1186, new PgInterval(-14, 3, -1), "-14 mons +3 days -00:00:00.000001", "FFFFFFFFFFFFFFFF00000003FFFFFFF2");
         var time = new DateTimeOffset(2000, 1, 1, 0, 0, 0, TimeSpan.FromMinutes(-210)).AddTicks(10);
+        Check(1184, new DateTimeOffset(2000, 1, 1, 0, 0, 0, TimeSpan.Zero).AddTicks(10),
+            "2000-01-01 00:00:00.000001+00", "0000000000000001");
         Check(1266, time, "00:00:00.000001-03:30", "000000000000000100003138");
         var input = new Buffer(Field(Encoding.ASCII.GetBytes("1 year 2 mons -1 day +25:00:00.5")));
         Assert.That(Handler(1186, EncodingFormat.Text).Read(ref input), Is.EqualTo(new PgInterval(14, -1, 90000500000)));

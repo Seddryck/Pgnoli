@@ -8,7 +8,10 @@ namespace Pgnoli.Types.PgTypes
 {
     internal class BpChar : PgType
     {
+        // PostgreSQL stores the declared character count plus VARHDRSZ.
+        internal const int SingleCharacter = 4 + 1;
+
         public BpChar()
-            : base(18, 1, 0) { }
+            : base(1042, -1, SingleCharacter) { }
     }
 }

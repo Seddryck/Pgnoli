@@ -66,9 +66,11 @@ inherits its supported formats and limitations.
   sent scale 3, which could cause readers to round those values.
 * A string defaults to `varchar`.
   For `text` construct an explicit field using
-  `handlers.Registry.GetTypeByOid(25)`. The current `BpChar` helper describes
-  `internal char, OID 18`. Do not advertise padded
-  character data as OID 18. PostgreSQL bpchar is 1042.
+  `handlers.Registry.GetTypeByOid(25)`.
+* `char` and `FieldDescription.BpChar` default to `character(1)` (OID 1042,
+  modifier 5). Other `bpchar` widths use `string` and preserve trailing spaces.
+  For PostgreSQL's one-byte internal `"char"`, select OID 18 explicitly
+  and use a `char` with a value between 0 and 255.
 * Use `name` explicitly for identifiers up to 63 UTF-8
   bytes. `bytea` maps to `byte[]`. Its text writer uses
   `\x` hex and the reader also accepts PostgreSQL escape syntax.

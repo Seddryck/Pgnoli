@@ -9,6 +9,6 @@ namespace Pgnoli.Types.PgTypes
     internal class Varchar : PgType
     {
         public Varchar()
-            : base(1043, -1, 0) { }
+            : base(1043, -1, -1) { }
     }
 }

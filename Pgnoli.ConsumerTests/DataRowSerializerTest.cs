@@ -14,6 +14,25 @@ namespace Pgnoli.ConsumerTests;
 
 public class DataRowSerializerTest
 {
+    [TestCase(EncodingFormat.Text, "440000001C000300000002C3A9000000045C333531000000040000002A")]
+    [TestCase(EncodingFormat.Binary, "4400000019000300000002C3A900000001E9000000040000002A")]
+    public void CharacterFieldsKeepDistinctEncodings(EncodingFormat format, string hex)
+    {
+        var factory = new TypeHandlerFactory(new DateStyleFactory().Instantiate("ISO, YMD"));
+        var character = FieldDescription.BpChar("c", format);
+        Assert.That(character.PgType.DataTypeObjectId, Is.EqualTo(1042));
+        Assert.That(character.PgType.TypeModifier, Is.EqualTo(5));
+        var schema = RowDescription.Message.With(character)
+            .With(new FieldDescription("internal", 0, 0, factory.Registry.GetTypeByOid(18), format))
+            .With<int>("id", EncodingFormat.Binary).Build();
+        var rows = new DataRowSerializer(schema.Payload.Fields, factory);
+        var expected = Convert.FromHexString(hex);
+        Assert.That(rows.Build('é', 'é', 42).GetBytes(), Is.EqualTo(expected));
+        Assert.That(rows.Read(expected).Payload.Values, Is.EqualTo(new object[] { 'é', 'é', 42 }));
+        var next = rows.Build(null, '\0', 43).GetBytes();
+        Assert.That(rows.Read(next).Payload.Values, Is.EqualTo(new object?[] { null, '\0', 43 }));
+    }
+
     [TestCase(EncodingFormat.Text)]
     [TestCase(EncodingFormat.Binary)]
     public void ArraysKeepNullsAndFollowingColumnAligned(EncodingFormat format)

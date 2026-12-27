@@ -9,6 +9,6 @@ namespace Pgnoli.Types.PgTypes
     internal class TimestampTz : PgType
     {
         public TimestampTz()
-            : base(1184, 8, 0) { }
+            : base(1184, 8, -1) { }
     }
 }

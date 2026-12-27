@@ -9,6 +9,6 @@ namespace Pgnoli.Types.PgTypes
     internal class InternalChar : PgType
     {
         public InternalChar()
-            : base(18, 1, 0) { }
+            : base(18, 1, -1) { }
     }
 }

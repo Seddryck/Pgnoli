@@ -9,6 +9,6 @@ namespace Pgnoli.Types.PgTypes
     internal class TimeTz : PgType
     {
         public TimeTz()
-            : base(1266, 12, 0) { }
+            : base(1266, 12, -1) { }
     }
 }

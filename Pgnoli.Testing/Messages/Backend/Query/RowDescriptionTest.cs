@@ -12,6 +12,25 @@ namespace Pgnoli.Testing.Messages.Backend.Query
     public class RowDescriptionTest
     {
         [Test]
+        public void CharacterAndTemporalMetadataMatchesWire()
+        {
+            var schema = RowDescription.Message
+                .With(BpChar("c", EncodingFormat.Text))
+                .With(TimeTz("t", EncodingFormat.Binary))
+                .With(TimestampTz("s", EncodingFormat.Text))
+                .With<Guid>("u", EncodingFormat.Binary).Build();
+            var bytes = Convert.FromHexString("54000000560004" +
+                "630000000000000000000412FFFF000000050000" +
+                "7400000000000000000004F2000CFFFFFFFF0001" +
+                "7300000000000000000004A00008FFFFFFFF0000" +
+                "750000000000000000000B860010FFFFFFFF0001");
+            Assert.That(schema.GetBytes(), Is.EqualTo(bytes));
+            var parsed = new RowDescription(bytes);
+            parsed.Read();
+            Assert.That(parsed.Payload.Fields, Is.EqualTo(schema.Payload.Fields));
+        }
+
+        [Test]
         public void Roundtrip_Ok_Success()
         {
             var msg = new RowDescription.RowDescriptionBuilder()
