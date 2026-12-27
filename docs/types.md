@@ -93,6 +93,13 @@ For arbitrary bytes use `bytea` with a CLR `byte[]`. Its text writer uses
 * Wrap document strings in `PgJson`,
   `PgJsonb` or `PgXml`.
   Each retains the original text. XML accepts fragments and prohibits DTDs.
+* Use `new PgJsonPath("$.items[*]")` for a [jsonpath expression (OID 4072)](types-matrix.md#oid-4072).
+  Select the column with `.With<PgJsonPath>("path", format)`. The wrapper
+  preserves the expression in `Value` and rejects null, blank text and embedded
+  NUL. PostgreSQL handles syntax checking and evaluation. Pass `null` to the row
+  for SQL NULL. Text uses UTF-8. Binary prefixes the same bytes with version 1
+  and rejects a missing or unsupported version. For the root expression `$`,
+  the complete fields are `0000000124` (text) and `000000020124` (binary).
 * `PgBit` and `PgVarbit`
   take strings of zeros and ones. A nonnegative modifier sets the exact length
   for bit or the maximum length for varbit.

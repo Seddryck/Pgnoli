@@ -183,6 +183,21 @@ public class DataRowSerializerTest
     public void StringRows(EncodingFormat format)
         => CheckRows(format, (25, ""), (19, "café"), (17, Array.Empty<byte>()), (17, new byte[] { 0, 255 }));
 
+    [TestCase(EncodingFormat.Text, "440000001300020000000124000000040000002A")]
+    [TestCase(EncodingFormat.Binary, "44000000140002000000020124000000040000002A")]
+    public void JsonPathRows(EncodingFormat format, string hex)
+    {
+        var schema = RowDescription.Message.With<PgJsonPath>("path", format)
+            .With<int>("id", EncodingFormat.Binary).Build();
+        var rows = new DataRowSerializer(schema.Payload.Fields, Settings());
+        var root = new PgJsonPath("$");
+        var expected = Convert.FromHexString(hex);
+        Assert.That(rows.Build(root, 42).GetBytes(), Is.EqualTo(expected));
+        Assert.That(rows.Read(expected).Payload.Values, Is.EqualTo(new object[] { root, 42 }));
+        var missing = rows.Build(null, 43).GetBytes();
+        Assert.That(rows.Read(missing).Payload.Values, Is.EqualTo(new object?[] { null, 43 }));
+    }
+
     [TestCase(EncodingFormat.Text)]
     [TestCase(EncodingFormat.Binary)]
     public void DocumentRows(EncodingFormat format)
