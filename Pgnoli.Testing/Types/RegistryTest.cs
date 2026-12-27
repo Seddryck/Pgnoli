@@ -25,7 +25,7 @@ public class RegistryTest
     public void EveryBuiltInSupportsItsAdvertisedFormats()
     {
         var factory = new TypeHandlerFactory(new IsoYMD());
-        foreach (var oid in new[] { 16, 18, 20, 21, 23, 25, 700, 701, 1043, 1082, 1083, 1114, 1184, 1186, 1266, 1700, 2950 })
+        foreach (var oid in new[] { 16, 18, 20, 21, 23, 25, 700, 701, 1043, 1082, 1083, 1114, 1184, 1186, 1266, 1700, 2950, 17, 19 })
         {
             var field = new FieldDescription("x", 0, 0, factory.Registry.GetTypeByOid(oid), EncodingFormat.Binary);
             Assert.That(factory.Instantiate(field), Is.Not.Null);
