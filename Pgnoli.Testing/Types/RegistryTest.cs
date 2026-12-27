@@ -30,10 +30,7 @@ public class RegistryTest
             var field = new FieldDescription("x", 0, 0, factory.Registry.GetTypeByOid(oid), EncodingFormat.Binary);
             Assert.That(factory.Instantiate(field), Is.Not.Null);
             field.FormatCode = EncodingFormat.Text;
-            if (oid == 1186)
-                Assert.Throws<NotSupportedException>(() => factory.Instantiate(field));
-            else
-                Assert.That(factory.Instantiate(field), Is.Not.Null);
+            Assert.That(factory.Instantiate(field), Is.Not.Null);
         }
     }
 

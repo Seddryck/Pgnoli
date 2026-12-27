@@ -12,6 +12,6 @@ internal class TextTypeHandlerFactory : ITypeHandlerFactory
     public ITypeHandler Instantiate<T>()
     {
         var registry = PgTypeRegistry.BuiltIns;
-        return registry.Resolve(registry.GetDefault(typeof(T)).DataTypeObjectId, EncodingFormat.Text, dateStyle);
+        return registry.Resolve(registry.GetDefault(typeof(T)), EncodingFormat.Text, dateStyle);
     }
 }

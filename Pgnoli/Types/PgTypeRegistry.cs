@@ -55,7 +55,10 @@ public sealed class PgTypeRegistry
         Register<DateTime>(new Timestamp(), style => new Text.TimestampTypeHandler(style), () => new Binary.TimestampTypeHandler());
         Register<DateTimeOffset>(new TimestampTz(), style => new Text.TimestampTzTypeHandler(style), () => new Binary.TimestampTzTypeHandler());
         Register<DateTimeOffset>(new TimeTz(), _ => new Text.TimeTzTypeHandler(), () => new Binary.TimeTzTypeHandler(), defaultForClr: false);
-        Register<TimeSpan>(new Interval(), null, () => new Binary.IntervalTypeHandler());
+        Register<PgInterval>(new Interval(),
+            _ => new Text.ValueHandler<PgInterval>(IntervalCodec.Format, IntervalCodec.Parse),
+            () => new Binary.PayloadHandler<PgInterval>(IntervalCodec.Encode, IntervalCodec.Decode, 16));
+        defaults.Add(typeof(TimeSpan), new TimeSpanInterval());
         Register<string>(new PgType(25, -1, -1), _ => new Text.StringTypeHandler(),
             () => new Binary.StringTypeHandler(), defaultForClr: false);
     }
@@ -123,8 +126,20 @@ public sealed class PgTypeRegistry
             ? type : new PgType(oid, size, modifier);
     }
 
-    internal ITypeHandler Resolve(int oid, EncodingFormat format, IDateStyle style, int modifier = -1)
+    internal ITypeHandler Resolve(PgType type, EncodingFormat format, IDateStyle style)
     {
+        // A locally declared TimeSpan requests a checked conversion from the wire interval.
+        if (type is TimeSpanInterval)
+            return format switch
+            {
+                EncodingFormat.Text => new Text.ValueHandler<TimeSpan>(
+                    v => IntervalCodec.Format(PgInterval.FromTimeSpan(v)), s => IntervalCodec.Parse(s).ToTimeSpan()),
+                EncodingFormat.Binary => new Binary.IntervalTypeHandler(),
+                _ => throw new NotSupportedException()
+            };
+
+        var oid = type.DataTypeObjectId;
+        var modifier = type.TypeModifier;
         var mapping = Lookup(oid);
         return format switch
         {

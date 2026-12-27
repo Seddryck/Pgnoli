@@ -52,6 +52,21 @@ public class FieldCodecTest
     }
 
     [Test]
+    public void Temporal()
+    {
+        Check(1186, new PgInterval(-14, 3, -1), "-14 mons +3 days -00:00:00.000001", "FFFFFFFFFFFFFFFF00000003FFFFFFF2");
+        var time = new DateTimeOffset(2000, 1, 1, 0, 0, 0, TimeSpan.FromMinutes(-210)).AddTicks(10);
+        Check(1266, time, "00:00:00.000001-03:30", "000000000000000100003138");
+        var input = new Buffer(Field(Encoding.ASCII.GetBytes("1 year 2 mons -1 day +25:00:00.5")));
+        Assert.That(Handler(1186, EncodingFormat.Text).Read(ref input), Is.EqualTo(new PgInterval(14, -1, 90000500000)));
+        Reject(1186, "");
+        Reject(1186, "1 mon 02:65:00");
+        Reject(1266, "12:00:00");
+        Reject(1266, "12:00:00.1234567+03");
+        Reject(1266, "12:00:00+15");
+    }
+
+    [Test]
     public void Networks()
     {
         Check(869, new PgInet(IPAddress.Parse("192.0.2.1"), 24), "192.0.2.1/24", "02180004C0000201");

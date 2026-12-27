@@ -24,5 +24,5 @@ public class TypeHandlerFactory
     }
 
     public ITypeHandler Instantiate(FieldDescription desc)
-        => Registry.Resolve(desc.PgType.DataTypeObjectId, desc.FormatCode, dateStyle, desc.PgType.TypeModifier);
+        => Registry.Resolve(desc.PgType, desc.FormatCode, dateStyle);
 }
