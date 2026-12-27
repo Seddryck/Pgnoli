@@ -7,9 +7,10 @@ internal sealed class ArrayCodec
 {
     private readonly int elementOid;
     private readonly ITypeHandler element;
+    private readonly char delimiter;
 
-    internal ArrayCodec(int elementOid, ITypeHandler element)
-        => (this.elementOid, this.element) = (elementOid, element);
+    internal ArrayCodec(int elementOid, ITypeHandler element, char delimiter)
+        => (this.elementOid, this.element, this.delimiter) = (elementOid, element, delimiter);
 
     internal string Format(PgArray value)
     {
@@ -40,7 +41,7 @@ internal sealed class ArrayCodec
             for (int i = 0; i < value.Dimensions[depth]; i++)
             {
                 if (i > 0)
-                    output.Append(',');
+                    output.Append(delimiter);
                 if (depth + 1 < value.Dimensions.Count)
                     WriteLevel(depth + 1);
                 else if (value.Values[index++] is { } item)
@@ -61,7 +62,7 @@ internal sealed class ArrayCodec
         if (field.ReadInt() != size)
             throw new InvalidDataException("Invalid text element length.");
         string token = PgTypeRegistry.Utf8.GetString(field.GetBytes(), sizeof(int), size);
-        if (token.Length == 0 || IsNull(token) || token.Any(c => Space(c) || c is ',' or '{' or '}' or '"' or '\\'))
+        if (token.Length == 0 || IsNull(token) || token.Any(c => Space(c) || c == delimiter || c is '{' or '}' or '"' or '\\'))
             output.Append('"').Append(token.Replace("\\", "\\\\").Replace("\"", "\\\"")).Append('"');
         else
             output.Append(token);
@@ -70,15 +71,16 @@ internal sealed class ArrayCodec
     private static bool Space(char c) => c is ' ' or '\t' or '\r' or '\n' or '\v' or '\f';
     private static bool IsNull(string token) => token.Equals("NULL", StringComparison.OrdinalIgnoreCase);
 
-    internal PgArray Parse(string text) => new Parser(text, element).Read(elementOid);
+    internal PgArray Parse(string text) => new Parser(text, element, delimiter).Read(elementOid);
 
     private sealed class Parser
     {
         private readonly string text;
         private readonly ITypeHandler handler;
+        private readonly char delimiter;
 
-        internal Parser(string text, ITypeHandler handler)
-            => (this.text, this.handler) = (text, handler);
+        internal Parser(string text, ITypeHandler handler, char delimiter)
+            => (this.text, this.handler, this.delimiter) = (text, handler, delimiter);
 
         private int position;
         private readonly List<int> dimensions = new();
@@ -176,7 +178,7 @@ internal sealed class ArrayCodec
                 }
                 length++;
                 SkipSpace();
-            } while (Take(','));
+            } while (Take(delimiter));
             Expect('}');
             if (dimensions[depth] != 0 && dimensions[depth] != length)
                 throw new FormatException("Array must be rectangular.");
@@ -184,7 +186,7 @@ internal sealed class ArrayCodec
         }
 
         private bool AtTokenEnd(bool quoted)
-            => position == text.Length || (quoted ? Current == '"' : Current is ',' or '}');
+            => position == text.Length || (quoted ? Current == '"' : Current == delimiter || Current == '}');
 
         private string ReadToken(bool quoted, out bool escaped)
         {

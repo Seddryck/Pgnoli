@@ -34,4 +34,21 @@ In the two-dimensional example, index `[-1][2]` holds SQL NULL and
 `[0][1]` holds -2. Compare that missing element with a
 [missing field in Answer](results.md#handling-null-values).
 
+## Character widths and delimiters
+
+For `bpchar[]` (1014), use element OID 1042. A field modifier of 5
+(`character(1)[]`) selects CLR `char`. Wider fields and the default
+modifier of -1 use `string`. For example, `new PgType(1014, -1, 7)`
+describes `character(3)[]`.
+
+In text, `box[]` separates boxes and dimensions with semicolons.
+For example, `{(1,2),(0,0);(2,1),(0,0)}` holds two boxes. Other built-in
+arrays use commas. The handler quotes elements containing the delimiter,
+braces or double quotes.
+
+An empty array is `{}`. The `int4range[]` value `{"[1,4)",empty,NULL}`
+contains a bounded range, an empty range and a null element.
+In `int4multirange[]`, `{"{}",NULL}` contains an empty multirange and a
+null element. See the [array OIDs and CLR types](types.md#arrays-of-characters-geometric-values-and-ranges).
+
 [Back to Working with data](types.md#choose-a-family).

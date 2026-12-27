@@ -146,6 +146,26 @@ public sealed class PgTypeRegistry
         RegisterArray(1231, 1700);
         RegisterArray(2951, 2950);
         RegisterArray(3807, 3802);
+        RegisterArray(1014, 1042);
+        RegisterArray(1017, 600);
+        RegisterArray(1018, 601);
+        RegisterArray(1019, 602);
+        RegisterArray(1020, 603, ';');
+        RegisterArray(1027, 604);
+        RegisterArray(629, 628);
+        RegisterArray(719, 718);
+        RegisterArray(3905, 3904);
+        RegisterArray(3907, 3906);
+        RegisterArray(3909, 3908);
+        RegisterArray(3911, 3910);
+        RegisterArray(3913, 3912);
+        RegisterArray(3927, 3926);
+        RegisterArray(6150, 4451);
+        RegisterArray(6151, 4532);
+        RegisterArray(6152, 4533);
+        RegisterArray(6153, 4534);
+        RegisterArray(6155, 4535);
+        RegisterArray(6157, 4536);
     }
 
     /// <summary>Register a range using the formats and modifier of an existing subtype.</summary>
@@ -189,6 +209,9 @@ public sealed class PgTypeRegistry
 
     /// <summary>Register a comma-delimited array using the formats available for an existing scalar OID.</summary>
     public PgArrayType RegisterArray(int arrayOid, int elementOid)
+        => RegisterArray(arrayOid, elementOid, ',');
+
+    private PgArrayType RegisterArray(int arrayOid, int elementOid, char delimiter)
     {
         var scalar = Lookup(elementOid);
         if (scalar.Type is PgArrayType)
@@ -197,7 +220,7 @@ public sealed class PgTypeRegistry
         var mapping = new Mapping(typeof(PgArray), type,
             scalar.Text is null ? null : (style, modifier) =>
             {
-                var codec = new Text.ArrayCodec(elementOid, scalar.Text(style, modifier));
+                var codec = new Text.ArrayCodec(elementOid, scalar.Text(style, modifier), delimiter);
                 return new Text.ValueHandler<PgArray>(codec.Format, codec.Parse);
             },
             scalar.Binary is null ? null : modifier =>
