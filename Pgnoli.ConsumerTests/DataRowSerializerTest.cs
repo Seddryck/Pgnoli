@@ -1,4 +1,6 @@
 using NUnit.Framework;
+using System.Net;
+using System.Net.NetworkInformation;
 using Pgnoli.Messages;
 using Pgnoli.Messages.Backend.Query;
 using Pgnoli.Options.DateStyles;
@@ -44,6 +46,13 @@ public class DataRowSerializerTest
     [TestCase(EncodingFormat.Binary)]
     public void BitRows(EncodingFormat format)
         => CheckRows(format, (1560, new PgBit("01101")), (1562, new PgVarbit("")));
+
+    [TestCase(EncodingFormat.Text)]
+    [TestCase(EncodingFormat.Binary)]
+    public void NetworkRows(EncodingFormat format)
+        => CheckRows(format, (869, new PgInet(IPAddress.Loopback)), (650, new PgCidr(IPAddress.IPv6Any, 0)),
+            (829, new PgMacaddr(PhysicalAddress.Parse("001122334455"))),
+            (774, new PgMacaddr8(PhysicalAddress.Parse("0011223344556677"))));
 
     [Test]
     public void ReusesOneHandlerPerColumnForBothDirections()

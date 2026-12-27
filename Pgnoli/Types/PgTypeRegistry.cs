@@ -1,3 +1,5 @@
+using System.Net;
+using System.Net.NetworkInformation;
 using Pgnoli.Messages;
 using Pgnoli.Options.DateStyles;
 using Pgnoli.Types.PgTypes;
@@ -35,6 +37,10 @@ public sealed class PgTypeRegistry
                     : throw new InvalidDataException("Missing or unsupported jsonb version.")));
         RegisterBits<PgBit>(1560, bits => new(bits));
         RegisterBits<PgVarbit>(1562, bits => new(bits));
+        RegisterNetwork<PgInet>(869, (address, prefix) => new(address, prefix));
+        RegisterNetwork<PgCidr>(650, (address, prefix) => new(address, prefix));
+        RegisterMac<PgMacaddr>(829, 6, v => v.Address, address => new(address));
+        RegisterMac<PgMacaddr8>(774, 8, v => v.Address, address => new(address));
         Register<string>(new Varchar(), _ => new Text.StringTypeHandler(), () => new Binary.StringTypeHandler());
         Register<char>(new BpChar(), _ => new Text.CharTypeHandler(), () => new Binary.CharTypeHandler());
         Register<bool>(new Bool(), _ => new Text.BooleanTypeHandler(), () => new Binary.BooleanTypeHandler());
@@ -60,6 +66,16 @@ public sealed class PgTypeRegistry
         => !value.Contains('\0') && Utf8.GetByteCount(value) < 64 ? value
             : throw new FormatException("A PostgreSQL name must fit in 63 UTF-8 bytes and contain no NUL.");
 
+
+    private void RegisterNetwork<T>(int oid, Func<IPAddress, int, T> create) where T : PgNetwork
+        => Register<T>(new PgType(oid, -1, -1),
+            _ => new Text.ValueHandler<T>(NetworkCodec.Format, s => NetworkCodec.Parse(s, create)),
+            () => new Binary.PayloadHandler<T>(NetworkCodec.Encode, bytes => NetworkCodec.Decode(bytes, create)));
+
+    private void RegisterMac<T>(int oid, short size, Func<T, PhysicalAddress> get, Func<PhysicalAddress, T> create)
+        => Register<T>(new PgType(oid, size, -1),
+            _ => new Text.ValueHandler<T>(v => NetworkCodec.FormatMac(get(v)), s => create(NetworkCodec.ParseMac(s))),
+            () => new Binary.PayloadHandler<T>(v => get(v).GetAddressBytes(), bytes => create(new PhysicalAddress(bytes)), size));
 
     private void RegisterBits<T>(int oid, Func<string, T> create) where T : PgBitString
     {
