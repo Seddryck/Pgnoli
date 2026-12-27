@@ -7,6 +7,7 @@ using Pgnoli.Types;
 
 namespace Pgnoli.Messages.Backend.Query
 {
+    /// <summary>Describes the ordered fields and wire formats used by subsequent result rows.</summary>
     public sealed class RowDescription : CodeMessage
     {
         public const char Code = 'T';
@@ -56,7 +57,11 @@ namespace Pgnoli.Messages.Backend.Query
             Payload = new RowDescriptionPayload(fields.AsReadOnly());
         }
 
+        /// <summary>Start a new schema using the built-in type mappings.</summary>
         public static RowDescriptionBuilder Message => new();
+        /// <summary>Start a schema with application-defined mappings.</summary>
+        /// <param name="registry">Use the same registry when creating row handlers.</param>
+        /// <returns>A new schema builder.</returns>
         public static RowDescriptionBuilder Using(PgTypeRegistry registry) => new(registry);
 
         public record struct RowDescriptionPayload(IReadOnlyList<FieldDescription> Fields)

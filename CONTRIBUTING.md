@@ -59,6 +59,94 @@ for this repository, complete these steps in order.
 4. After the next qualifying push to `main`, check **Publish to NuGet** in the run
    and confirm the GitVersion version appears on [nuget.org](https://www.nuget.org/packages/Pgnoli/).
 
+## Preview and publish the site
+
+Use Python 3.11+ and the .NET 8 SDK or newer with the .NET 8 runtime.
+From the repository root run `dotnet tool restore` and
+`python -m pip install --require-hashes -r build/requirements.txt`. Then run
+`python -m unittest discover -s build` and `python build/site_build.py --serve`.
+Open [the project preview](http://localhost:8080/Pgnoli/). Omit `--serve` for CI.
+Edit `docs` and its table of contents. The disposable copy and HTML live under
+`artifacts/site`. The build treats DocFX warnings and broken project links as failures.
+
+The default build resolves the latest stable GitHub Release once via the
+authenticated `gh` CLI and downloads the archive and checksum by asset ID.
+For offline review, download the **compatibility** and **packages** CI artifacts
+from one run into the same directory. Run `python build/site_build.py --archive
+path/pgnoli-compatibility.zip --serve`. The adjacent `.sha256` file is required,
+or pass `--checksum path/to/file`. Pull requests can use these fixtures. A
+production build always requires a real release. See the [archive contract](build/compatibility.md).
+
+Keep the repository variable `PGNOLI_PAGES_ENABLED` unset until the first release.
+Run **Pages** manually and inspect the preview artifact under `/Pgnoli/`. Confirm
+all four matrices name the same package and link the tag commit. Check the
+[stable archive URL](https://github.com/Seddryck/Pgnoli/releases/latest/download/pgnoli-compatibility.zip).
+Set `PGNOLI_PAGES_ENABLED=true` only after this smoke test. After a successful main
+release, CI calls the reusable Pages workflow to refresh the site.
+
+After a successful preview, select **Settings → Pages → Source → GitHub Actions**
+and restrict the `github-pages` environment to main. Run **Pages** on main.
+Check search, navigation, a nested reference and the old
+[design link](https://seddryck.github.io/Pgnoli/design.html#snapshot-semantics).
+A failed build leaves the last deployment intact. To roll back, revert the
+site change on main and run Pages again, or restore the original branch
+source `main:/docs` during the initial cutover.
+
+### Regenerate the API
+
+Keep the matching `Pgnoli.<version>.nupkg` beside the ZIP for `--archive`.
+The preview command checks its hash, nuspec version and target set, reads the
+DLL and XML pair for each target, then runs the pinned DocFX metadata generator.
+It compares public signatures across targets, publishes shared entries once
+and lists differences on the API page. Use `<xref:Pgnoli.Messages.Message>`
+to link a type. Treat unresolved UIDs as build errors. Inspect the generated
+YAML under `artifacts/site/metadata` locally and leave it out of commits.
+
+### Tested C# examples
+
+Place `// sample:unique-name` and `// end-sample` around executable code in
+`Pgnoli.ConsumerTests`. Keep setup that the reader needs inside and assertions,
+NUnit attributes and fixture plumbing outside. Use `{{sample:imports unique-name}}`
+on its own line in a guide to combine regions into a copyable program. The site
+links each region to its source. Use `dotnet test Pgnoli.ConsumerTests -f net8.0
+--filter FullyQualifiedName~QuickstartTest` for the first example. The public
+test project compiles every sample in CI. The website checks all identifiers
+without compiling the library.
+
+## Verify protocol documentation
+
+Use the [message checklist](.agents/skills/implement-message/SKILL.md) or
+[type-handler checklist](.agents/skills/implement-typehandler/SKILL.md) and
+the [extension examples](docs/extensions.md). For example, check a changed Query
+in the Frontend Q entry and a changed int4 codec under OID 23. Verify the
+corresponding row in the preview, its wire example, rejection behavior and
+any affected [session](docs/tutorials.md). Explain any lack of documentation
+impact in the PR.
+
+For an unreleased local build, start with fresh `artifacts/tests` and
+`artifacts/evidence` directories to avoid mixing runs. Use PowerShell from the
+repository root with the SDK and runtimes described above. The version below
+is a fixture. CI uses the actual GitVersion value.
+
+```powershell
+python -m pip install --require-hashes -r build/requirements.txt
+$env:PGNOLI_EVIDENCE = "$PWD/artifacts/evidence"
+dotnet build Pgnoli.sln -c Release -p:Version=1.2.3
+dotnet test Pgnoli.ConsumerTests -c Release --no-build --logger "trx;LogFilePrefix=consumer" --results-directory artifacts/tests
+dotnet test Pgnoli.Testing -c Release --no-build --logger "trx;LogFilePrefix=unit" --results-directory artifacts/tests
+dotnet pack Pgnoli -c Release --no-build -p:Version=1.2.3 -o artifacts/packages
+python build/check_examples.py artifacts/packages/Pgnoli.1.2.3.nupkg
+python build/bundle.py 1.2.3 (git rev-parse HEAD)
+Copy-Item artifacts/packages/Pgnoli.1.2.3.nupkg artifacts/compatibility/
+dotnet tool restore
+python -m unittest discover -s build
+python build/site_build.py --archive artifacts/compatibility/pgnoli-compatibility.zip --serve
+```
+
+Stop on a failed command. The site validates example references, message
+coverage, release inputs and built links before serving. Keep generated JSON,
+tables, DocFX metadata and HTML out of source control.
+
 ## Making Trivial Changes
 
 ### Documentation
@@ -85,4 +173,4 @@ appropriate to start the first line of a commit with '(doc)'.
 
 * Link your pull request to an issue that is well documented.
 * Write unit tests.
-* Write the user documentation. 
+* Write the user documentation.

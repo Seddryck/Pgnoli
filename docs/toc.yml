@@ -1,0 +1,32 @@
+- name: Server guide
+  href: index.md
+- name: Getting started
+  href: quickstart.md
+- name: Core concepts
+  href: concepts.md
+- name: Tutorials
+  href: tutorials.md
+- name: Messages
+  href: messages.md
+- name: Type system
+  href: types.md
+- name: Extensibility
+  href: extensions.md
+- name: Architecture
+  href: design.md
+- name: Compatibility
+  items:
+  - name: Status and limitations
+    href: compatibility.md
+  - name: Protocol messages
+    href: messages-matrix.md
+  - name: PostgreSQL types
+    href: types-matrix.md
+  - name: Authentication
+    href: authentication-matrix.md
+  - name: .NET targets and tests
+    href: frameworks-matrix.md
+- name: .NET API
+  href: reference.md
+- name: Namespaces
+  href: api/

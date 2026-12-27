@@ -12,6 +12,39 @@ public class StreamingTest
 {
     private readonly FrontendParser parser = new();
 
+    [Test]
+    public void ProcessSplitAndCoalescedInput()
+    {
+        // sample:receive-loop
+        var parser = new FrontendParser();
+        var input = Convert.FromHexString("510000000D53454C4543542031005300000004");
+        var first = (Query)parser.Parse(input, 0, out var size);
+        Console.WriteLine($"{first.Payload.Sql} consumed {size}");
+
+        var pending = Array.Empty<byte>();
+        foreach (var chunk in new[] { input[..7], input[7..] })
+        {
+            var buffer = pending.Concat(chunk).ToArray();
+            int offset = 0;
+            while (parser.TryParse(buffer.AsSpan(offset), out var message, out var count))
+            {
+                Console.WriteLine($"{message.GetType().Name} consumed {count}");
+                offset += count;
+            }
+            pending = buffer[offset..];
+            Console.WriteLine($"Retained {pending.Length}");
+        }
+        // end-sample
+
+        Assert.That(pending, Is.Empty);
+        Assert.That(size, Is.EqualTo(14));
+        Assert.That(first.Payload.Sql, Is.EqualTo("SELECT 1"));
+        Assert.That(parser.TryParse(input.AsSpan(0, 7), out _, out var partial), Is.False);
+        Assert.That(partial, Is.Zero);
+        Assert.That(parser.Parse(input, size, out var rest), Is.TypeOf<Sync>());
+        Assert.That(rest, Is.EqualTo(5));
+    }
+
     [TestCase("4800000004")]
     [TestCase("0000000804D2162F")]
     [TestCase("510000000D53454C454354203100")]

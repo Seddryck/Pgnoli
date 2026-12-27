@@ -14,9 +14,11 @@ public sealed class PgTypeRegistry
 {
     internal static PgTypeRegistry BuiltIns { get; } = new();
 
-    private sealed record Mapping(PgType Type, Func<IDateStyle, int, ITypeHandler>? Text, Func<int, ITypeHandler>? Binary);
+    internal sealed record Mapping(Type Clr, PgType Type, Func<IDateStyle, int, ITypeHandler>? Text, Func<int, ITypeHandler>? Binary);
     private readonly Dictionary<int, Mapping> mappings = new();
     private readonly Dictionary<Type, PgType> defaults = new();
+
+    internal IEnumerable<Mapping> Registrations => mappings.Values.OrderBy(m => m.Type.DataTypeObjectId);
 
     public PgTypeRegistry()
     {
@@ -87,7 +89,7 @@ public sealed class PgTypeRegistry
     {
         var type = new PgType(oid, -1, -1);
         defaults.Add(typeof(T), type);
-        mappings.Add(oid, new Mapping(type, (_, modifier) =>
+        mappings.Add(oid, new Mapping(typeof(T), type, (_, modifier) =>
         {
             var codec = new BitCodec<T>(modifier, create);
             return new Text.ValueHandler<T>(codec.Format, codec.Parse);
@@ -98,6 +100,13 @@ public sealed class PgTypeRegistry
         }));
     }
 
+    /// <summary>Register one PostgreSQL type before using the registry.</summary>
+    /// <typeparam name="T">The CLR value type.</typeparam>
+    /// <param name="type">OID, size and modifier for the field.</param>
+    /// <param name="text">Text handler factory or null to reject text.</param>
+    /// <param name="binary">Binary handler factory or null to reject binary.</param>
+    /// <param name="defaultForClr">Select this mapping when only the CLR type is supplied.</param>
+    /// <exception cref="ArgumentException">Both factories are absent or an OID or default is already registered.</exception>
     public void Register<T>(PgType type, Func<IDateStyle, ITypeHandler>? text,
         Func<ITypeHandler>? binary, bool defaultForClr = true)
     {
@@ -106,7 +115,7 @@ public sealed class PgTypeRegistry
             throw new ArgumentException("At least one handler is required.");
         if (defaultForClr && defaults.ContainsKey(typeof(T)))
             throw new ArgumentException($"A default mapping already exists for {typeof(T)}.");
-        var mapping = new Mapping(type,
+        var mapping = new Mapping(typeof(T), type,
             text is null ? null : (style, _) => text(style),
             binary is null ? null : _ => binary());
         if (!mappings.TryAdd(type.DataTypeObjectId, mapping))

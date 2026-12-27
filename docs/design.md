@@ -1,14 +1,41 @@
 # Protocol design and migration
 
+This page keeps the original migration anchors. Start with the [upgrade checklist](#upgrading-parameterized-bind-exchanges)
+for a deployed server. See [the ownership rules](#snapshot-semantics) and
+[performance notes](#reading-batched-input) when implementing the host.
+Verify your package against the [compatibility guide](compatibility.md).
+
 ## Upgrading parameterized Bind exchanges
 
-This release writes four-byte parameter lengths and includes a format code when a single format applies to all parameters. Earlier Pgnoli versions used two-byte lengths and omitted that shared code. The layout is not negotiated. A mixed pair of Pgnoli versions can fail to decode a parameterized Bind.
+The layout documented here writes four-byte parameter lengths and includes a format code when a single format applies to all parameters. Earlier Pgnoli versions used two-byte lengths and omitted that shared code. The layout is not negotiated. A mixed pair of Pgnoli versions can fail to decode a parameterized Bind.
 
 For Pgnoli-to-Pgnoli connections, pause new parameterized requests and drain in-flight exchanges before switching versions. Upgrade the reader and writer together, reconnect, then verify text, shared binary and NULL parameters before resuming traffic. To roll back, drain again and restore both peers together. Rebuild any queued Bind frames with the matching writer. Standard PostgreSQL peers already use the four-byte layout.
+
+Before reopening traffic, capture these three complete unnamed-portal frames
+and check that the receiving peer reads a single value followed by the text
+result code. Check fresh serialization too. Do not select a layout by guessing
+from the bytes. Identify both deployed builds before the change.
+
+| Input | Expected Bind frame in hex |
+| --- | --- |
+| Text 42 | `420000001400000000000100000002343200010000` |
+| Shared binary int4 42 | `42000000180000000100010001000000040000002A00010000` |
+| Text NULL | `4200000012000000000001FFFFFFFF00010000` |
+
+Run `dotnet test Pgnoli.ConsumerTests -f net8.0 --filter FullyQualifiedName~MigrationTest`
+and `dotnet test Pgnoli.Testing -f net8.0 --filter FullyQualifiedName~BindTest`.
+Compare with the [extended query tutorial](tutorials.md#parameterized-query).
+Check a queued frame's producing version before replay after rollback.
 
 ## Snapshot semantics
 
 Builders are reusable. Each Build captures its own state. Treat a built or parsed message as a snapshot. GetBytes returns a copy. Collections on message payloads now expose read-only interfaces. To change a query, parameter, option or field, configure a builder and build another message. Query, Execute and authentication payloads no longer have public setters. To change binary parameters, call WithParameter with the new bytes.
+
+Replace assignment to a query's SQL property with `var next = Query.Create("SELECT 2")`.
+For an Execute limit, use `Execute.Create("p", 10)`. For a parameter, rebuild
+with `Bind.UnnamedPortal.WithParameter(EncodingFormat.Text, bytes).Build()`.
+A snapshot copies the wire data. Mutable objects supplied as custom CLR field
+values still need application-level ownership rules.
 
 ## Type registration
 
@@ -75,6 +102,12 @@ and writes only the local time and offset. DateTimeOffset still defaults to time
 
 Build() and GetBytes() continue to produce complete frames. MessageSerializer.Serialize(message) writes a fresh frame from the payload. Length includes the four-byte wire length and excludes any message tag. Read() remains available for byte-array constructors and returns the total consumed byte count, including the tag. Repeated calls leave the decoded message unchanged. Message subclasses can still override GetPayloadLength, but serialization measures the actual output and no longer calls that hook. Custom subclasses should use the buffer passed to their payload methods in place of the old protected Buffer property.
 
+For a custom tagged message, move writes such as `Buffer.WriteInt(value)`
+into `protected override void WritePayload(Pgnoli.Buffer buffer)` and call
+`buffer.WriteInt(value)` there. Read from the provided buffer in ReadPayload.
+The serializer writes framing and checks consumption. A payload method that
+writes another length will corrupt the frame. See the [complete extension](extensions.md#a-private-message).
+
 ## Reusing a row serializer
 
 Create one serializer for an ordered result schema and a set of connection settings. Construct another when field metadata, formats or date style change.
@@ -88,6 +121,13 @@ var decoded = rows.Read(first.GetBytes());
 
 DataRowPayload now holds only Values. Retain the schema and settings separately if you previously accessed them through the payload. The original DataRowBuilder(fields, handlers) still works. For reuse, pass the serializer to DataRowBuilder or use rows.Build directly. Use With(null) or an explicit (object?)null argument to represent a SQL NULL. Handlers receive one length-prefixed non-null field. Custom handlers must support repeated use and custom values should be immutable.
 
+When migrating, retain `schema.Payload.Fields` and the factory next to the
+session's serializer. Read `decoded.Payload.Values[0]` for the first value.
+If a client changes DateStyle, construct a new factory from the new style and
+the existing registry, then construct a new serializer from the retained fields
+and that factory. This prevents a cached handler from using the previous style.
+See the [mixed-format example](types.md#encode-and-read-a-mixed-row).
+
 ## Reading batched input
 
 FrontendParser.TryParse accepts a ReadOnlySpan<byte>. On success, advance by the consumed byte count, including the optional tag. The message owns only its frame, so the input can immediately be reused. Incomplete input returns false and consumes zero bytes. Keep those bytes and append more input before retrying. Malformed complete messages throw. Parse(byte[], start, out length) remains available for complete messages.
@@ -95,6 +135,13 @@ FrontendParser.TryParse accepts a ReadOnlySpan<byte>. On success, advance by the
 In a server receive loop, set a per-connection limit for pending bytes and a deadline for completing each frame. After every successful parse, discard the consumed prefix and process any buffered remainder. If parsing needs more data, read only within the remaining budget and deadline. Close the connection when either limit is reached or a complete frame is malformed. Retrying unchanged bytes cannot recover from malformed input.
 
 Run `dotnet test Pgnoli.ConsumerTests --filter FullyQualifiedName~BatchAllocationsGrowLinearly --logger "console;verbosity=detailed"` to measure cumulative thread allocations for increasing batch sizes. The measurement excludes input construction.
+Use Release and a single installed target for repeatability. The test warms up,
+then measures 500, 1,000 and 2,000 Sync frames with `GC.GetAllocatedBytesForCurrentThread`.
+It checks that doubling frame count raises allocations by less than 2.5 times.
+This detects repeated copying of the unread suffix. It does not measure live
+memory, throughput, socket costs or other threads. Owning a frame and copying
+the output still allocate. Keep pending input bounded even when most frames are small.
+See [incremental parsing](concepts.md#handle-short-reads).
 
 ## Construction conventions
 

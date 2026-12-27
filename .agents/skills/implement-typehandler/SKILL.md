@@ -9,7 +9,7 @@ description: Implement or correct a PostgreSQL value mapping in Pgnoli. Use for 
 
 Identify the PostgreSQL type, OID, type size, modifier, CLR representation and requested formats. Check [PostgreSQL’s type catalog](https://github.com/postgres/postgres/blob/REL_17_STABLE/src/include/catalog/pg_type.dat) and the type’s send and receive functions for the target version. Compare them with `Pgnoli/Types/PgTypes` and [PgTypeRegistry](../../../Pgnoli/Types/PgTypeRegistry.cs). A metadata class alone does not register a handler.
 
-For example, PostgreSQL `uuid` uses OID 2950 and a 16-byte binary value. Compare the catalog with [Uuid.cs](../../../Pgnoli/Types/PgTypes/Uuid.cs) before registering it. For `00112233-4455-6677-8899-aabbccddeeff`, test the following field encodings independently.
+For example, PostgreSQL `uuid` uses OID 2950 and a 16-byte binary value. Compare the catalog with [Uuid.cs](../../../Pgnoli/Types/PgTypes/Uuid.cs) and its `Register<Guid>` entry. For `00112233-4455-6677-8899-aabbccddeeff`, test the following field encodings independently.
 
 | Format | Four-byte length | Payload |
 | --- | --- | --- |
@@ -38,5 +38,20 @@ dotnet test Pgnoli.Testing -f net8.0 --filter "FullyQualifiedName~IntTypeHandler
 dotnet test Pgnoli.Testing -f net8.0 --filter "FullyQualifiedName~RegistryTest"
 dotnet test Pgnoli.ConsumerTests -f net8.0 --filter "FullyQualifiedName~DataRowSerializerTest"
 ```
+
+## Update the reference
+
+Trace a registration such as int4 from `PgTypeRegistry.Register<int>` through
+[CompatibilityTest.Samples and ProbeType](../../../Pgnoli.Testing/CompatibilityTest.cs)
+to the OID 23 row. Supply an example CLR value, PostgreSQL name and value-specific
+limits. Verify text and binary reads and writes independently in handler tests,
+including rejected formats. Update the [type guide](../../../docs/types.md)
+with the CLR default or explicit field, OID and the relevant `types-matrix.md#oid-N`
+link. Add public [extension examples](../../../docs/extensions.md) where applicable.
+
+Run `dotnet test Pgnoli.Testing -f net8.0 --filter FullyQualifiedName~CompatibilityTest`,
+then [build an unreleased archive and check snippets and links](../../../CONTRIBUTING.md#verify-protocol-documentation).
+Inspect all four operations and evidence in the type row. Keep generated data
+out of commits. Explain briefly if the change has no documentation impact.
 
 Report the OID, CLR mapping, supported formats, compatibility impact, tests run and any untested paths.

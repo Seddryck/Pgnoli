@@ -26,7 +26,7 @@
 		<Owners>Seddryck</Owners>
 		<Company>nbiguity</Company>
 		<PackageLicenseExpression>Apache-2.0</PackageLicenseExpression>
-		<PackageProjectUrl>https://seddryck.github.io/PgnoliServer</PackageProjectUrl>
+		<PackageProjectUrl>https://seddryck.github.io/Pgnoli/</PackageProjectUrl>
 		<RepositoryType>git</RepositoryType>
 		<RequireLicenseAcceptance>false</RequireLicenseAcceptance>
 		<PackageIcon>icon\Pgnoli-icon-128.png</PackageIcon>

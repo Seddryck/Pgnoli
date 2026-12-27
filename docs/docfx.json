@@ -1,0 +1,15 @@
+{
+  "build": {
+    "content": [{ "files": ["**/*.md", "**/*.yml"] }],
+    "resource": [{ "files": ["assets/**"] }],
+    "dest": "../web/Pgnoli",
+    "template": ["default", "modern"],
+    "globalMetadata": {
+      "_appTitle": "Pgnoli",
+      "_appName": "Pgnoli",
+      "_enableSearch": true,
+      "_disableContribution": true,
+      "_appFooter": "Pgnoli · PostgreSQL wire protocol for .NET"
+    }
+  }
+}

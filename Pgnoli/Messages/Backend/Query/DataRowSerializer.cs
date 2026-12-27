@@ -27,6 +27,10 @@ public sealed class DataRowSerializer
             && fields.AsSpan().SequenceEqual(schema)
             && (dateStyle is null || dateStyle == settings.CurrentDateStyle);
 
+    /// <summary>Encode values with the handlers selected for this schema.</summary>
+    /// <param name="values">One value per column, in order. A null element represents SQL NULL.</param>
+    /// <returns>A row snapshot ready to send.</returns>
+    /// <exception cref="ArgumentException">The value count differs from the field count.</exception>
     public DataRow Build(params object?[] values)
     {
         ArgumentNullException.ThrowIfNull(values);
@@ -36,6 +40,9 @@ public sealed class DataRowSerializer
         return row;
     }
 
+    /// <summary>Decode a row using this serializer's schema and settings.</summary>
+    /// <param name="bytes">A complete DataRow frame including its tag and length.</param>
+    /// <returns>The decoded row with values in field order.</returns>
     public DataRow Read(byte[] bytes)
     {
         var row = new DataRow(bytes, this);

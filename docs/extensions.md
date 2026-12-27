@@ -1,0 +1,51 @@
+# Extend a server
+
+Run each example separately in [Program.cs](quickstart.md). Both use the public
+API available to a consuming application.
+
+## A private message
+
+Suppose both peers agree to a diagnostic marker with tag `~`, length 8 and
+one big-endian Int32. This tag is only an example. Check the [message reference](messages.md)
+for collisions in the relevant direction and phase. Negotiate the extension
+outside the standard exchange. For an opted-in peer, have the host inspect
+the tag at a [frame boundary](concepts.md), buffer the complete bounded frame
+and route that tag to Marker.Decode. Otherwise use FrontendParser.
+
+{{sample:extension-imports send-marker marker}}
+
+Expect `7E000000080000002A = 42`. CodeMessage checks the tag. The serializer
+owns the length. The override writes just the payload to the supplied buffer.
+Decode checks that the input contains exactly one frame. A wrong tag, a
+truncated frame and passing this extension to the standard parser all throw.
+
+### Contributing built-in dispatch
+
+Applications cannot add parser registrations at runtime. To propose a standard
+message, add its implementation in Pgnoli/Messages, wire its tag and discriminator
+into [FrontendParser.DecodeFrame](https://github.com/Seddryck/Pgnoli/blob/main/Pgnoli/Messages/Frontend/FrontendParser.cs)
+or the internal [BackendParser.Decode](https://github.com/Seddryck/Pgnoli/blob/main/Pgnoli/Messages/Backend/BackendParser.cs)
+and add [dispatch and independent frame tests](https://github.com/Seddryck/Pgnoli/blob/main/Pgnoli.Testing/CompatibilityTest.cs).
+Use `dotnet test Pgnoli.Testing -f net8.0 --filter "FullyQualifiedName~CompatibilityTest|FullyQualifiedName~FramingTest"`.
+
+## A private binary type
+
+Assume a client and server have agreed that example OID 51001 identifies a
+four-byte product code. Resolve the real OID in your deployment. Create a
+registry for this application, then use it for the schema and the handlers.
+
+{{sample:extension-imports register-code product-code}}
+
+The complete row is `440000000E0001000000040000002A`. One non-null field carries
+a length of four and the code 42. A SQL NULL bypasses the handler. Reusing the
+serializer must also work after a NULL.
+
+Omitting the text factory makes text selection throw NotSupportedException.
+A missing binary factory similarly rejects binary. Supply at least one.
+Here ProductCode has its own CLR default. For another OID with an existing
+CLR default use `defaultForClr: false` and an explicit field. Duplicate OIDs
+and duplicate defaults fail. Configure the registry before sharing it.
+Review [type selection](types.md) and [the registry API](xref:Pgnoli.Types.PgTypeRegistry).
+
+Run `dotnet test Pgnoli.ConsumerTests -f net8.0 --filter FullyQualifiedName~ExtensionTest`
+to verify bytes, reuse, NULL handling and rejection cases.
