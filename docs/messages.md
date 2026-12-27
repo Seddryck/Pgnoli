@@ -120,6 +120,96 @@ Represent a legacy challenge before Password. The sample salt is for wire inspec
 Build with `MD5Password.Create(new byte[] { 1, 2, 3, 4 })` and serialize with `GetBytes()`.
 See the [authentication exchange](tutorials.md#startup-and-authentication).
 
+{{message:Backend R/2 KerberosV5 Authentication}}
+
+Request Kerberos V5 during login.
+
+**Payload**  Int32 subtype 2.
+
+Build with `KerberosV5.Create()` and serialize with `GetBytes()`.
+See the [authentication exchange](tutorials.md#startup-and-authentication).
+
+{{message:Backend R/7 GSS Authentication}}
+
+Start a GSS exchange.
+
+**Payload**  Int32 subtype 7.
+
+Build with `GSS.Create()` and serialize with `GetBytes()`.
+See the [authentication exchange](tutorials.md#startup-and-authentication).
+
+{{message:Backend R/8 GSSContinue Authentication}}
+
+Continue the GSS or SSPI exchange.
+
+**Payload**  Int32 subtype 8, then opaque bytes.
+
+Build with `GSSContinue.Create(new byte[] { 0, 255 })` and serialize with `GetBytes()`.
+See the [authentication exchange](tutorials.md#startup-and-authentication).
+
+{{message:Backend R/9 SSPI Authentication}}
+
+Request SSPI authentication.
+
+**Payload**  Int32 subtype 9.
+
+Build with `SSPI.Create()` and serialize with `GetBytes()`.
+See the [authentication exchange](tutorials.md#startup-and-authentication).
+
+{{message:Backend R/10 SASL Authentication}}
+
+Offer mechanisms before SASLInitialResponse.
+
+**Payload**  Int32 subtype 10, one or more terminated names and an extra zero byte.
+
+Build with `SASL.Create("X", "Y")` and serialize with `GetBytes()`.
+See the [authentication exchange](tutorials.md#startup-and-authentication).
+
+{{message:Backend R/11 SASLContinue Authentication}}
+
+Request the next SASLResponse.
+
+**Payload**  Int32 subtype 11, then opaque bytes.
+
+Build with `SASLContinue.Create(new byte[] { 0, 255 })` and serialize with `GetBytes()`.
+See the [authentication exchange](tutorials.md#startup-and-authentication).
+
+{{message:Backend R/12 SASLFinal Authentication}}
+
+Send final server data before Ok.
+
+**Payload**  Int32 subtype 12, then opaque bytes.
+
+Build with `SASLFinal.Create(new byte[] { 0, 255 })` and serialize with `GetBytes()`.
+See the [authentication exchange](tutorials.md#startup-and-authentication).
+
+{{message:Frontend p GSSResponse Authentication}}
+
+Reply to GSS, GSSContinue or SSPI. Set `FrontendParser.ExpectedResponse` to `AuthenticationResponse.GSSResponse`.
+
+**Payload**  Opaque bytes.
+
+Build with `GSSResponse.Create(new byte[] { 0, 255 })` and serialize with `GetBytes()`.
+See the [authentication exchange](tutorials.md#startup-and-authentication).
+
+{{message:Frontend p SASLInitialResponse Authentication}}
+
+Select an offered mechanism. Set `FrontendParser.ExpectedResponse` to `AuthenticationResponse.SASLInitialResponse`.
+
+**Payload**  Terminated mechanism, Int32 byte count (−1 for absent) and optional bytes.
+
+Build with `SASLInitialResponse.Create("X", new byte[] { 0, 255 })` and serialize with `GetBytes()`.
+See the [authentication exchange](tutorials.md#startup-and-authentication).
+
+{{message:Frontend p SASLResponse Authentication}}
+
+Reply to SASLContinue. Set `FrontendParser.ExpectedResponse` to `AuthenticationResponse.SASLResponse`.
+
+**Payload**  Opaque bytes.
+
+Build with `SASLResponse.Create(new byte[] { 0, 255 })` and serialize with `GetBytes()`.
+See the [authentication exchange](tutorials.md#startup-and-authentication).
+
 {{message:Frontend p Password Authentication}}
 
 Respond to a password challenge before Ok. Interpret the payload according to the outstanding challenge.

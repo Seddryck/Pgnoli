@@ -3,6 +3,8 @@ using System.Buffers.Binary;
 using System.IO.Pipelines;
 using Pgnoli.Messages;
 using Pgnoli.Messages.Backend.Query;
+using Pgnoli.Messages.Frontend;
+using Pgnoli.Messages.Frontend.Authentication;
 using Pgnoli.Messages.Frontend.Query;
 using Pgnoli.Server;
 
@@ -28,6 +30,22 @@ public class PipeStreamingTest
         }
         await pipe.Reader.CompleteAsync();
         await pipe.Writer.CompleteAsync();
+    }
+
+    [Test]
+    public async Task BufferedRepliesUseTheChallengeAtReadTime()
+    {
+        var pipe = new Pipe();
+        var reader = new FrontendMessageReader(pipe.Reader);
+        await pipe.Writer.WriteAsync(Convert.FromHexString("700000000A5800FFFFFFFF700000000600FF700000000600FF"));
+        await pipe.Writer.CompleteAsync();
+        reader.ExpectedResponse = AuthenticationResponse.SASLInitialResponse;
+        Assert.That(await reader.ReadAsync(), Is.TypeOf<SASLInitialResponse>());
+        reader.ExpectedResponse = AuthenticationResponse.SASLResponse;
+        Assert.That(await reader.ReadAsync(), Is.TypeOf<SASLResponse>());
+        reader.ExpectedResponse = AuthenticationResponse.GSSResponse;
+        Assert.That(await reader.ReadAsync(), Is.TypeOf<GSSResponse>());
+        await pipe.Reader.CompleteAsync();
     }
 
     [Test]

@@ -41,7 +41,7 @@ def check_rows(data):
     variants = []
     for m in data["messages.json"]:
         direction, code, name = m["direction"], m["code"], m["name"]
-        identity = (direction, code)
+        identity = (direction, code, name) if (direction, code) == ("Frontend", "p") else (direction, code)
         require(direction in ("Frontend", "Backend") and identity not in seen
                 and matches(r"[a-zA-Z0-9]|R/[0-9]+|[0-9A-F]{8}", code), identity)
         seen.add(identity)

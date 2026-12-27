@@ -10,7 +10,7 @@ def anchor(direction, name):
 
 def render_messages(stage, manifest, data):
     path = stage / "messages.md"
-    inventory = {(m["direction"], m["code"]): m for m in data["messages.json"]}
+    inventory = {(m["direction"], m["code"], m["name"]): m for m in data["messages.json"]}
     auth = {(m["direction"], m["code"]) for m in data["authentication.json"]}
     index = ["| Phase | Direction | Code | Message |", "| --- | --- | --- | --- |"]
     links = {}
@@ -18,7 +18,7 @@ def render_messages(stage, manifest, data):
     def entry(match):
         direction, code, name, phase = match.groups()
         key = direction, code
-        m = inventory.pop(key, None)
+        m = inventory.pop((direction, code, name), None)
         require(m and m["name"] == name, f"messages.md duplicate or unknown entry {key} {name}")
         target = anchor(direction, name)
         require(re.fullmatch("[a-z]+-[a-z0-9]+", target) and target not in links.values(),

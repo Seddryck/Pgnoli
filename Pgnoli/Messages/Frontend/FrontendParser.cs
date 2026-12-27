@@ -3,9 +3,14 @@ using System.Diagnostics.CodeAnalysis;
 
 namespace Pgnoli.Messages.Frontend;
 
+public enum AuthenticationResponse { Password, GSSResponse, SASLInitialResponse, SASLResponse }
+
 /// <summary>Reads one PostgreSQL client frame at a time, including untagged startup packets.</summary>
 public class FrontendParser
 {
+    /// <summary>Interpret tag p according to the outstanding challenge on this connection.</summary>
+    public AuthenticationResponse ExpectedResponse { get; set; }
+
     /// <summary>Read a complete frame at the given offset. Use TryParse for incremental reads.</summary>
     /// <param name="bytes">Input containing at least one complete frame.</param>
     /// <param name="start">Zero-based byte offset of the frame.</param>
@@ -92,7 +97,7 @@ public class FrontendParser
 
     protected Message Decode(byte[] bytes) => DecodeFrame(bytes);
 
-    private static Message DecodeFrame(ReadOnlySpan<byte> bytes)
+    private Message DecodeFrame(ReadOnlySpan<byte> bytes)
     {
         var code = (char)bytes[0];
         return code switch
@@ -105,7 +110,14 @@ public class FrontendParser
                 int version when version >> 16 == 3 => new Handshake.Startup(bytes),
                 int request => throw new MessageUnexpectedCodeException("startup request or protocol version", request),
             },
-            Authentication.Password.Code    => new Authentication.Password(bytes),
+            Authentication.Password.Code    => ExpectedResponse switch
+            {
+                AuthenticationResponse.Password => new Authentication.Password(bytes),
+                AuthenticationResponse.GSSResponse => new Authentication.GSSResponse(bytes),
+                AuthenticationResponse.SASLInitialResponse => new Authentication.SASLInitialResponse(bytes),
+                AuthenticationResponse.SASLResponse => new Authentication.SASLResponse(bytes),
+                _ => throw new InvalidOperationException("Unknown authentication response.")
+            },
             Query.Bind.Code                 => new Query.Bind(bytes),
             Query.Close.Code                => new Query.Close(bytes),
             Query.Describe.Code             => new Query.Describe(bytes),

@@ -17,6 +17,15 @@ client. They establish what the client wants, without proving its identity.
 
 {{sequence:Startup Ok ParameterStatus ReadyForQuery}}
 
+For a multi-step exchange the host chooses a mechanism and checks every reply.
+Set `FrontendParser.ExpectedResponse` before parsing tag `p`. Use
+`AuthenticationResponse.SASLInitialResponse` after SASL and
+`AuthenticationResponse.SASLResponse` after SASLContinue. GSS and SSPI use
+`GSSResponse`. Password remains the default. Pgnoli preserves opaque bytes
+and unknown mechanism names for the host to evaluate.
+
+{{sequence:Startup SASL SASLInitialResponse SASLContinue SASLResponse SASLFinal Ok ReadyForQuery}}
+
 ## SSL negotiation
 
 The example disables SSL. With traditional SSL negotiation, a client first
