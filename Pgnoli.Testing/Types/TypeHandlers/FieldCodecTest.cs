@@ -76,6 +76,7 @@ public class FieldCodecTest
 
     [TestCase(114)]
     [TestCase(3802)]
+    [TestCase(4072)]
     [TestCase(142)]
     [TestCase(25)]
     [TestCase(19)]
@@ -83,10 +84,33 @@ public class FieldCodecTest
     {
         foreach (var format in Enum.GetValues<EncodingFormat>())
         {
-            var hex = oid == 3802 && format == EncodingFormat.Binary ? "0122FF22" : "22FF22";
+            var hex = (oid is 3802 or 4072) && format == EncodingFormat.Binary ? "0122FF22" : "22FF22";
             var input = new Buffer(Field(Convert.FromHexString(hex)));
             Assert.Throws<DecoderFallbackException>(() => Handler(oid, format).Read(ref input));
         }
+    }
+
+    [Test]
+    public void JsonPathPreservesExpressionText()
+    {
+        Check(4072, new PgJsonPath("$"), "$", "0124");
+        Check(4072, new PgJsonPath("$.\"café\""), "$.\"café\"", "01242E22636166C3A922");
+        Assert.That(new PgJsonPath(" $. ").Value, Is.EqualTo(" $. "));
+        Assert.Throws<ArgumentNullException>(() => new PgJsonPath(null!));
+        Assert.Throws<FormatException>(() => new PgJsonPath("  "));
+        Assert.Throws<FormatException>(() => new PgJsonPath("$\0"));
+        Reject(4072, "");
+        Reject(4072, "01", EncodingFormat.Binary);
+    }
+
+    [TestCase("")]
+    [TestCase("0024")]
+    [TestCase("0224")]
+    public void JsonPathRequiresBinaryVersionOne(string hex)
+    {
+        var input = new Buffer(Field(Convert.FromHexString(hex)).Append((byte)42).ToArray());
+        Assert.Throws<InvalidDataException>(() => Handler(4072, EncodingFormat.Binary).Read(ref input));
+        Assert.That(input.ReadByte(), Is.EqualTo(42));
     }
 
     [Test]

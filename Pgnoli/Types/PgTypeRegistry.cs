@@ -54,6 +54,10 @@ public sealed class PgTypeRegistry
             () => new Binary.PayloadHandler<PgJsonb>(v => Utf8.GetBytes("\u0001" + v.Value),
                 bytes => bytes.Length > 0 && bytes[0] == 1 ? new(Utf8.GetString(bytes.AsSpan(1)))
                     : throw new InvalidDataException("Missing or unsupported jsonb version.")));
+        Register<PgJsonPath>(new PgType(4072, -1, -1), _ => new Text.ValueHandler<PgJsonPath>(v => v.Value, s => new(s)),
+            () => new Binary.PayloadHandler<PgJsonPath>(v => Utf8.GetBytes("\u0001" + v.Value),
+                bytes => bytes.Length > 0 && bytes[0] == 1 ? new(Utf8.GetString(bytes.AsSpan(1)))
+                    : throw new InvalidDataException("Missing or unsupported jsonpath version.")));
         RegisterBits<PgBit>(1560, bits => new(bits));
         RegisterBits<PgVarbit>(1562, bits => new(bits));
         RegisterNetwork<PgInet>(869, (address, prefix) => new(address, prefix));

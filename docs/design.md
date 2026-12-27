@@ -78,6 +78,7 @@ for a CLR default. For an explicit OID, pass a `FieldDescription` to `With`.
 | bytea | 17 | `byte[]` |
 | json | 114 | `PgJson` |
 | jsonb | 3802 | `PgJsonb`, binary version 1 |
+| jsonpath | 4072 | `PgJsonPath`, binary version 1 |
 | xml | 142 | `PgXml` |
 | bit | 1560 | `PgBit` |
 | varbit | 1562 | `PgVarbit` |
@@ -105,7 +106,8 @@ with literal UTF-8 characters, doubled backslashes and three-digit octal escapes
 from `\000` through `\377`. An empty byte array writes as `\x` in text.
 
 Document wrappers retain the original string in `Value`. JSON uses System.Text.Json
-syntax checks. XML accepts content fragments including empty content and prohibits DTDs.
+syntax checks. `PgJsonPath` rejects blank expressions and NUL but leaves path syntax
+and evaluation to PostgreSQL. XML accepts content fragments including empty content and prohibits DTDs.
 Bit wrappers take a string of zeros and ones. A nonnegative modifier specifies the
 exact bit count for bit and the maximum for varbit. Use -1 for no length constraint.
 

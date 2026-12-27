@@ -25,6 +25,20 @@ public sealed record PgJsonb
     }
 }
 
+/// <summary>A PostgreSQL jsonpath expression preserved without parsing or evaluation.</summary>
+public sealed record PgJsonPath
+{
+    public string Value { get; }
+
+    public PgJsonPath(string value)
+    {
+        ArgumentNullException.ThrowIfNull(value);
+        if (string.IsNullOrWhiteSpace(value))
+            throw new FormatException("A jsonpath expression cannot be blank.");
+        Value = PgTypeRegistry.ValidateText(value);
+    }
+}
+
 public sealed record PgXml
 {
     public string Value { get; }

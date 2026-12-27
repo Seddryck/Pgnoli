@@ -198,6 +198,7 @@ public sealed class CompatibilityTest : IMessageContext
         [4535] = ("datemultirange", new PgMultirange(1082, new[] { new PgRange(1082, new DateOnly(2000, 1, 1), null) }), "Explicit range OID 3912. No merging."),
         [3926] = ("int8range", new PgRange(20, 1L, null), "Explicit subtype OID 20. No normalization."),
         [4536] = ("int8multirange", new PgMultirange(20, new[] { new PgRange(20, 1L, null) }), "Explicit range OID 3926. No merging."),
+        [4072] = ("jsonpath", new PgJsonPath("$.items[*]"), "Binary version 1. Rejects blank text and NUL. No syntax checking or evaluation."),
         [3802] = ("jsonb", new PgJsonb("{\"n\":42}"), "Binary version 1"),
     };
 
