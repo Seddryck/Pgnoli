@@ -9,6 +9,8 @@ namespace Pgnoli.Messages.Frontend.Handshake
 {
     public sealed class SslRequest : Message
     {
+        internal const int RequestCode = 80877103;
+
         public SslRequestPayload Payload { get; private set; }
 
         internal SslRequest(ReadOnlySpan<byte> bytes)
@@ -39,8 +41,8 @@ namespace Pgnoli.Messages.Frontend.Handshake
 
         public record struct SslRequestPayload()
         {
-            public short StartRequestCode { get; private set; } = 1234;
-            public short EndRequestCode { get; private set; } = 5679;
+            public short StartRequestCode { get; private set; } = RequestCode >> 16;
+            public short EndRequestCode { get; private set; } = RequestCode & 0xFFFF;
         }
 
         public class SslRequestBuilder : IMessageBuilder<SslRequest>

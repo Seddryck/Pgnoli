@@ -20,6 +20,9 @@ namespace Pgnoli.Messages
 
     public class MessageUnexpectedCodeException : MessageException
     {
+        internal MessageUnexpectedCodeException(string kind, int code)
+            : base($"Unsupported {kind} code {code}.") { }
+
         public MessageUnexpectedCodeException(char code, byte[] bytes)
             : base($"A message with code '{code}' was decoded but this code can't be associated to a type of message. The content of the message was '{bytes}'") { }
     }

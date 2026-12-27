@@ -22,17 +22,13 @@ internal static class StartupCodec
         var minor = buffer.ReadShort();
         var options = new Dictionary<string, string>();
 
-        if (!buffer.IsEnd())
+        while (buffer.Peek() != 0)
         {
-            while (buffer.Peek() != 0)
-            {
-                var key = buffer.ReadStringUntilNullTerminator();
-                var value = buffer.ReadStringUntilNullTerminator();
-                options.Add(key, value);
-            }
-            if (buffer.ReadByte() != 0)
-                throw new ArgumentException(nameof(buffer));
+            var key = buffer.ReadStringUntilNullTerminator();
+            var value = buffer.ReadStringUntilNullTerminator();
+            options.Add(key, value);
         }
+        buffer.ReadByte();
         return new Startup.StartupPayload(major, minor, new ReadOnlyDictionary<string, string>(options));
     }
 }
