@@ -62,7 +62,8 @@ for this repository, complete these steps in order.
 ## Preview and publish the site
 
 Use Python 3.11+ and the .NET 8 SDK or newer with the .NET 8 runtime.
-From the repository root run `dotnet tool restore`, then
+From the repository root run `dotnet tool restore` and
+`python -m pip install --require-hashes -r build/requirements.txt`. Then run
 `python -m unittest discover -s build` and `python build/site_build.py --serve`.
 Open [the project preview](http://localhost:8080/Pgnoli/). Omit `--serve` for CI.
 Edit `docs` and its table of contents. The disposable copy and HTML live under
@@ -128,11 +129,13 @@ repository root with the SDK and runtimes described above. The version below
 is a fixture. CI uses the actual GitVersion value.
 
 ```powershell
+python -m pip install --require-hashes -r build/requirements.txt
 $env:PGNOLI_EVIDENCE = "$PWD/artifacts/evidence"
 dotnet build Pgnoli.sln -c Release -p:Version=1.2.3
 dotnet test Pgnoli.ConsumerTests -c Release --no-build --logger "trx;LogFilePrefix=consumer" --results-directory artifacts/tests
 dotnet test Pgnoli.Testing -c Release --no-build --logger "trx;LogFilePrefix=unit" --results-directory artifacts/tests
 dotnet pack Pgnoli -c Release --no-build -p:Version=1.2.3 -o artifacts/packages
+python build/check_examples.py artifacts/packages/Pgnoli.1.2.3.nupkg
 python build/bundle.py 1.2.3 (git rev-parse HEAD)
 Copy-Item artifacts/packages/Pgnoli.1.2.3.nupkg artifacts/compatibility/
 dotnet tool restore

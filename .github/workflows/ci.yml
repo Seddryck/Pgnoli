@@ -11,6 +11,13 @@ on:
       - 'build/site_build.py'
       - 'build/preview.py'
       - 'build/snippets.py'
+      - 'build/api_reference.py'
+      - 'build/messages.py'
+      - 'build/diagrams.py'
+      - 'build/compatibility.md'
+      - 'build/test_site.py'
+      - 'AGENTS.md'
+      - '.agents/**'
       - 'README.md'
       - 'LICENSE'
       - 'CODE_OF_CONDUCT.md'
@@ -24,6 +31,13 @@ on:
       - 'build/site_build.py'
       - 'build/preview.py'
       - 'build/snippets.py'
+      - 'build/api_reference.py'
+      - 'build/messages.py'
+      - 'build/diagrams.py'
+      - 'build/compatibility.md'
+      - 'build/test_site.py'
+      - 'AGENTS.md'
+      - '.agents/**'
       - 'README.md'
       - 'CONTRIBUTING.md'
   workflow_dispatch:
@@ -121,6 +135,9 @@ jobs:
           name: packages
           path: artifacts/packages/
           if-no-files-found: error
+
+      - name: Run the guide programs against the package
+        run: python build/check_examples.py "artifacts/packages/Pgnoli.$env:PACKAGE_VERSION.nupkg"
 
       - name: Verify the release contract and build the compatibility archive
         run: |

@@ -7,6 +7,7 @@ import subprocess
 from zipfile import ZipFile, ZIP_STORED, ZIP_DEFLATED
 
 from bundle import ARCHIVE, FILES, SHA, VERSION, digest
+from release import tag_commit
 
 PROJECT = "https://github.com/Seddryck/Pgnoli"
 HEX = r"[0-9a-f]{64}"
@@ -115,7 +116,8 @@ def resolve(archive=None, checksum=None):
     release = github("releases/latest")
     tag = release["tag_name"]
     require(matches(r"v\d+\.\d+\.\d+", tag), "expected stable vX.Y.Z release")
-    commit = github("commits/" + tag)["sha"]
+    commit = tag_commit(github, tag)
+    require(commit, f"missing release tag {tag}")
     assets = {a["name"]: a["id"] for a in release["assets"]}
 
     def download(name):

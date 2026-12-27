@@ -78,9 +78,15 @@ def main():
     site = OUT / "web/Pgnoli"
     tutorial = site / "tutorials.html"
     html = tutorial.read_text(encoding="utf-8")
+    # DocFX can leave links in raw HTML lists in their original Markdown form.
+    html = html.replace('href="messages.md#', 'href="messages.html#')
     tutorial.write_text(html.replace("</head>", '<link rel="stylesheet" href="assets/sequence.css"></head>'),
                         encoding="utf-8")
     check_links(site)
+    for matrix in ("messages", "types", "authentication", "frameworks"):
+        body = (site / f"{matrix}-matrix.html").read_text(encoding="utf-8")
+        if manifest["version"] not in body or manifest["commit"] not in body or "<table" not in body:
+            raise ValueError(f"{matrix}: missing release attribution or table")
     if args.serve:
         import http.server
         import os

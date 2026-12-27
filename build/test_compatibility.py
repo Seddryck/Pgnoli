@@ -8,7 +8,7 @@ from zipfile import ZipFile
 from bundle import ARCHIVE, FILES, digest, encode
 from compatibility import matrices, validate
 from messages import render_messages
-from api_reference import inputs, signatures, PARSE
+from api_reference import inputs, signatures, namespace_indexes, PARSE
 
 
 class ImportTest(unittest.TestCase):
@@ -20,9 +20,14 @@ class ImportTest(unittest.TestCase):
             "messages.json": [message],
             "authentication.json": [dict(method="Ok", direction="Backend", code="R/0",
                                          parse="internal", write="public", evidence="wire fixture")],
-            "types.json": [dict(name="interval", oid=1186, clr="System.TimeSpan", size=16, modifier=0,
-                                isDefault=True, limitation="Calendar months", binary=ops,
-                                text={"read": False, "write": False, "evidence": "rejected"})],
+            "types.json": [
+                dict(name="interval", oid=1186, clr="Pgnoli.Types.PgInterval", size=16, modifier=-1,
+                     isDefault=True, limitation="Calendar months preserved", text=ops, binary=ops),
+                dict(name="bytea", oid=17, clr="System.Byte[]", size=-1, modifier=-1,
+                     isDefault=True, limitation="", text=ops, binary=ops),
+                dict(name="custom", oid=51000, clr="Example.Custom", size=4, modifier=-1,
+                     isDefault=True, limitation="", binary=ops,
+                     text={"read": False, "write": False, "evidence": "rejected"})],
             "frameworks.json": [dict(target="net8.0", runtime=None, unit="missing", consumer="missing")]
         }
 
@@ -50,7 +55,10 @@ class ImportTest(unittest.TestCase):
             self.assertEqual(len(list(root.glob("*.md"))), 4)
             for page in root.glob("*.md"):
                 self.assertIn("1.2.3", page.read_text(encoding="utf-8"))
-            self.assertIn("Calendar months", (root / "types-matrix.md").read_text(encoding="utf-8"))
+            types = (root / "types-matrix.md").read_text(encoding="utf-8")
+            self.assertIn("Calendar months preserved", types)
+            self.assertIn("System.Byte[]", types)
+            self.assertIn("rejected", types.lower())
             self.assertIn("Unknown", (root / "frameworks-matrix.md").read_text(encoding="utf-8"))
 
     def test_message_coverage(self):
@@ -79,6 +87,13 @@ class ImportTest(unittest.TestCase):
             (root / "private.yml").write_text("items:\n- uid: Pgnoli.Messages.Backend.BackendParser")
             with self.assertRaisesRegex(ValueError, "internal parser"):
                 signatures(root)
+
+    def test_namespace_breadcrumbs_without_public_types(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "Pgnoli.Messages.Backend.Query.yml").write_text("items:\n- uid: Pgnoli.Messages.Backend.Query\n  type: Namespace\n")
+            namespace_indexes(root)
+            self.assertIn("<xref:Pgnoli.Messages.Backend.Query>", (root / "Pgnoli.Messages.Backend.md").read_text())
 
     def test_bad_inputs(self):
         raw, checksum = self.pack()

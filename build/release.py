@@ -22,6 +22,19 @@ def existing(endpoint):
     return None
 
 
+def tag_commit(api, tag):
+    # A branch with the same name must not satisfy the tag check.
+    ref = api(f"git/ref/tags/{tag}")
+    if not ref:
+        return None
+    target = ref["object"]
+    while target["type"] == "tag":
+        target = api("git/tags/" + target["sha"])["object"]
+    if target["type"] != "commit":
+        raise ValueError(f"{tag} does not point to a commit")
+    return target["sha"]
+
+
 def publish(folder, commit, check_only=False):
     bundle = folder / ARCHIVE
     with ZipFile(bundle) as z:
@@ -30,10 +43,12 @@ def publish(folder, commit, check_only=False):
     if manifest["commit"] != commit:
         raise ValueError("The archive belongs to a different commit")
     tag = "v" + version
-    target = existing(f"commits/{tag}")
-    if target and target["sha"] != commit:
+    target = tag_commit(existing, tag)
+    if target and target != commit:
         raise ValueError(f"Conflicting release tag {tag}")
     release = existing(f"releases/tags/{tag}")
+    if release and not target:
+        raise ValueError(f"Missing tag for existing release {tag}")
     assets = [bundle, folder / (ARCHIVE + ".sha256"), folder / f"Pgnoli.{version}.nupkg"]
     if digest(assets[-1].read_bytes()) != manifest["packageSha256"]:
         raise ValueError("Package checksum mismatch")

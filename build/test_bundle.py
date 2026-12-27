@@ -50,14 +50,14 @@ class ReleaseTest(unittest.TestCase):
     @patch("release.gh")
     @patch("release.existing")
     def test_preflight_retry_and_conflicts(self, existing, gh):
-        tag = {"sha": self.commit}
+        tag = {"object": {"type": "commit", "sha": self.commit}}
         assets = [{"name": p.name, "digest": "sha256:" + digest(p.read_bytes())}
                   for p in self.root.iterdir()]
         existing.side_effect = [None, None, tag, {"assets": assets}]
         publish(self.root, self.commit, check_only=True)
         publish(self.root, self.commit)
         gh.assert_not_called()
-        existing.side_effect = [tag, {"assets": assets[1:]}, {"sha": "b" * 40}]
+        existing.side_effect = [tag, {"assets": assets[1:]}, {"object": {"type": "commit", "sha": "b" * 40}}]
         publish(self.root, self.commit)
         gh.assert_called_once_with("release", "upload", "v1.2.3", str(self.root / assets[0]["name"]))
         with self.assertRaisesRegex(ValueError, "Conflicting"):
@@ -75,6 +75,19 @@ class ReleaseTest(unittest.TestCase):
         self.assertIn("needs: publish", refresh)
         self.assertIn("uses: ./.github/workflows/pages.yml", refresh)
         self.assertNotIn("contents: write", refresh)
+
+    @patch("release.gh")
+    @patch("release.existing")
+    def test_new_release_and_annotated_tag(self, existing, gh):
+        existing.side_effect = [None, None]
+        publish(self.root, self.commit)
+        self.assertEqual(existing.call_args_list[0].args[0], "git/ref/tags/v1.2.3")
+        self.assertEqual(gh.call_args.args[:5], ("release", "create", "v1.2.3", "--target", self.commit))
+        self.assertIn("--latest", gh.call_args.args)
+        existing.side_effect = [{"object": {"type": "tag", "sha": "c" * 40}},
+                                {"object": {"type": "commit", "sha": self.commit}}, None]
+        publish(self.root, self.commit, check_only=True)
+        self.assertEqual(gh.call_count, 1)
 
     def test_only_main_push_can_publish(self):
         ci = Path(".github/workflows/ci.yml").read_text()

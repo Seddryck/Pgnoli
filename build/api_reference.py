@@ -43,6 +43,19 @@ def signatures(folder):
     return members
 
 
+def namespace_indexes(folder):
+    # DocFX breadcrumbs also link to intermediate namespaces with no public types.
+    namespaces = {path.stem for path in folder.glob("Pgnoli*.yml")
+                  if re.search(r"(?m)^ +type: Namespace$", path.read_text(encoding="utf-8-sig"))}
+    parents = {ns.rsplit(".", 1)[0] for ns in namespaces if "." in ns}
+    require(namespaces, "DocFX did not produce namespace metadata")
+    for parent in sorted(parents - namespaces):
+        links = [f"* <xref:{child}>" for child in sorted(namespaces)
+                 if child.startswith(parent + ".")]
+        (folder / f"{parent}.md").write_text(
+            f"# {parent} namespaces\n\n" + "\n".join(links) + "\n", encoding="utf-8")
+
+
 def generate(stage, manifest, data, archive, download):
     root = stage.parent / "metadata"
     root.mkdir()
@@ -63,6 +76,7 @@ def generate(stage, manifest, data, archive, download):
     symbols = {tfm: signatures(root / "output" / tfm) for tfm in targets}
     primary = max(targets, key=lambda tfm: len(symbols[tfm]))
     shutil.copytree(root / "output" / primary, stage / "api")
+    namespace_indexes(stage / "api")
     lines = ["# Public .NET API", "", attribution(manifest), "",
              f"Shared symbols appear once. The linked reference uses {primary}. "
              "Use search or the namespace tree to find a type and its overloads.", "",
