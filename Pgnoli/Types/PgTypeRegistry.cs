@@ -25,6 +25,14 @@ public sealed class PgTypeRegistry
         Register<string>(new PgType(19, 64, -1), _ => new Text.ValueHandler<string>(ValidateName, ValidateName),
             () => new Binary.PayloadHandler<string>(s => Utf8.GetBytes(ValidateName(s)),
                 bytes => ValidateName(Utf8.GetString(bytes))), defaultForClr: false);
+        Register<PgJson>(new PgType(114, -1, -1), _ => new Text.ValueHandler<PgJson>(v => v.Value, s => new(s)),
+            () => new Binary.PayloadHandler<PgJson>(v => Utf8.GetBytes(v.Value), bytes => new(Utf8.GetString(bytes))));
+        Register<PgXml>(new PgType(142, -1, -1), _ => new Text.ValueHandler<PgXml>(v => v.Value, s => new(s)),
+            () => new Binary.PayloadHandler<PgXml>(v => Utf8.GetBytes(v.Value), bytes => new(Utf8.GetString(bytes))));
+        Register<PgJsonb>(new PgType(3802, -1, -1), _ => new Text.ValueHandler<PgJsonb>(v => v.Value, s => new(s)),
+            () => new Binary.PayloadHandler<PgJsonb>(v => Utf8.GetBytes("\u0001" + v.Value),
+                bytes => bytes.Length > 0 && bytes[0] == 1 ? new(Utf8.GetString(bytes.AsSpan(1)))
+                    : throw new InvalidDataException("Missing or unsupported jsonb version.")));
         Register<string>(new Varchar(), _ => new Text.StringTypeHandler(), () => new Binary.StringTypeHandler());
         Register<char>(new BpChar(), _ => new Text.CharTypeHandler(), () => new Binary.CharTypeHandler());
         Register<bool>(new Bool(), _ => new Text.BooleanTypeHandler(), () => new Binary.BooleanTypeHandler());
