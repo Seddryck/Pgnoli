@@ -126,6 +126,22 @@ public class DataRowSerializerTest
 
     [TestCase(EncodingFormat.Text)]
     [TestCase(EncodingFormat.Binary)]
+    public void GeometryRows(EncodingFormat format)
+    {
+        var p = new PgPoint(1, -2);
+        var q = new PgPoint(0, 3);
+        CheckRows(format,
+            (600, new PgPoint(1, -2)),
+            (601, new PgLineSegment(p, q)),
+            (602, new PgPath(new[] { p, q }, false)),
+            (603, new PgBox(new PgPoint(1, 3), new PgPoint(0, -2))),
+            (604, new PgPolygon(new[] { p, q, new PgPoint(1, 3) })),
+            (628, new PgLine(1, -2, 3)),
+            (718, new PgCircle(p, 3)));
+    }
+
+    [TestCase(EncodingFormat.Text)]
+    [TestCase(EncodingFormat.Binary)]
     public void RangeRows(EncodingFormat format)
         => CheckRows(format, (3904, PgRange.Empty(23)), (3904, new PgRange(23, null, null)),
             (4451, new PgMultirange(23, Array.Empty<PgRange>())),
