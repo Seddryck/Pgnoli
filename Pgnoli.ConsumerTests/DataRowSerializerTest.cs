@@ -4,7 +4,9 @@ using System.Net.NetworkInformation;
 using Pgnoli.Messages;
 using Pgnoli.Messages.Backend.Query;
 using Pgnoli.Options.DateStyles;
+// sample:type-imports
 using Pgnoli.Types;
+// end-sample
 using Pgnoli.Types.PgTypes;
 using Pgnoli.Types.TypeHandlers;
 
@@ -12,6 +14,54 @@ namespace Pgnoli.ConsumerTests;
 
 public class DataRowSerializerTest
 {
+    [Test]
+    public void MixedFormatsUseOneOrderedSchema()
+    {
+        // sample:mixed-formats
+        var style = new DateStyleFactory().Instantiate("ISO, YMD");
+        var handlers = new TypeHandlerFactory(style);
+        var schema = RowDescription.Message
+            .With<int>("id", EncodingFormat.Binary)
+            .With<string>("label", EncodingFormat.Text)
+            .With<string>("note", EncodingFormat.Text).Build();
+        var rows = new DataRowSerializer(schema.Payload.Fields, handlers);
+        var wire = rows.Build(42, "", null).GetBytes();
+        var values = rows.Read(wire).Payload.Values;
+        Console.WriteLine(Convert.ToHexString(wire));
+        Console.WriteLine($"{values[0]} / '{values[1]}' / {values[2] ?? "NULL"}");
+        // end-sample
+
+        var expected = Convert.FromHexString("44000000160003000000040000002A00000000FFFFFFFF");
+        Assert.That(wire, Is.EqualTo(expected));
+        Assert.That(rows.Read(expected).Payload.Values, Is.EqualTo(new object?[] { 42, "", null }));
+    }
+
+    [Test]
+    public void BinaryRowKeepsUuidOrderJsonbVersionAndCalendarMonths()
+    {
+        // sample:binary-fields
+        var handlers = new TypeHandlerFactory(new DateStyleFactory().Instantiate("ISO, YMD"));
+        var schema = RowDescription.Message
+            .With<Guid>("id", EncodingFormat.Binary)
+            .With<PgJsonb>("attributes", EncodingFormat.Binary)
+            .With<PgInterval>("period", EncodingFormat.Binary).Build();
+        var rows = new DataRowSerializer(schema.Payload.Fields, handlers);
+        var id = Guid.Parse("00112233-4455-6677-8899-aabbccddeeff");
+        var wire = rows.Build(id, new PgJsonb("{}"), new PgInterval(2, 1, -1)).GetBytes();
+        var values = rows.Read(wire).Payload.Values;
+        Console.WriteLine(Convert.ToHexString(wire));
+        Console.WriteLine(((PgInterval)values[2]!).Months);
+        // end-sample
+
+        var expected = Convert.FromHexString("44000000350003"
+            + "0000001000112233445566778899AABBCCDDEEFF"
+            + "00000003017B7D"
+            + "00000010FFFFFFFFFFFFFFFF0000000100000002");
+        Assert.That(wire, Is.EqualTo(expected));
+        Assert.That(rows.Read(expected).Payload.Values, Is.EqualTo(new object[] {
+            id, new PgJsonb("{}"), new PgInterval(2, 1, -1) }));
+    }
+
     private static TypeHandlerFactory Settings(string style = "ISO, YMD")
         => new(new DateStyleFactory().Instantiate(style));
 

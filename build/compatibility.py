@@ -155,7 +155,7 @@ def matrices(stage, manifest, data):
     table(stage, manifest, "types-matrix", "PostgreSQL types",
           ["Type", "OID", "CLR", "CLR default", "Text read", "Text write", "Text test",
            "Binary read", "Binary write", "Binary test", "Limits"],
-          ((f"oid-{t['oid']}", [t["name"], t["oid"], t["clr"], "Yes" if t["isDefault"] else "No",
+          ((f"oid-{t['oid']}", [f"[{t['name']}](types.md#choose-a-family)", t["oid"], t["clr"], "Yes" if t["isDefault"] else "No",
                                *operations(t["text"]), *operations(t["binary"]), t["limitation"] or "—"])
            for t in data["types.json"]))
     table(stage, manifest, "frameworks-matrix", ".NET compatibility",

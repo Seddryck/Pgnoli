@@ -8,6 +8,8 @@
   href: tutorials.md
 - name: Messages
   href: messages.md
+- name: Type system
+  href: types.md
 - name: Architecture
   href: design.md
 - name: Compatibility
