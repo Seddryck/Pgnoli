@@ -3,7 +3,10 @@ using System.IO.Pipelines;
 using NUnit.Framework;
 using Pgnoli.Handlers;
 using Pgnoli.Messages;
-using Pgnoli.Messages.Backend.Query;
+using Pgnoli.Messages.Backend.Authentication;
+using Pgnoli.Messages.Frontend;
+using Pgnoli.Messages.Frontend.Authentication;
+using Pgnoli.Messages.Frontend.Handshake;
 using Pgnoli.Messages.Frontend.Query;
 using Pgnoli.Server;
 
@@ -13,13 +16,29 @@ public class AsyncStreamingTest
 {
     private sealed record Connection(PipeReader Input, PipeWriter Output) : IDuplexPipe;
 
-    private static async Task ServeAsync(IDuplexPipe connection,
-        Func<Message, IMessageOutput, CancellationToken, ValueTask> dispatch, CancellationToken token)
+    private sealed class TestLogin : AuthenticationHandler
+    {
+        public override ValueTask<AuthenticationResult> AuthenticateAsync(SessionContext session, Message request,
+            CancellationToken token) => new(request switch
+        {
+            Startup => AuthenticationResult.Challenge(SASL.Create("X")),
+            SASLInitialResponse { Mechanism: "X", Data: null } => AuthenticationResult.Accept(),
+            _ => throw new InvalidDataException("Unexpected test login")
+        });
+    }
+
+    private static async Task ServeAsync(IDuplexPipe connection, List<Type> seen, CancellationToken token)
     {
         var reader = new FrontendMessageReader(connection.Input);
         var writer = new BackendMessageWriter(connection.Output);
+        using var dispatcher = new MessageDispatcher(writer, authentication: new TestLogin());
         while (await reader.ReadAsync(token) is { } message)
-            await dispatch(message, writer, token);
+        {
+            seen.Add(message.GetType());
+            if (await dispatcher.DispatchAsync(message, token) == ProtocolAction.Terminate)
+                break;
+            reader.ExpectedResponse = dispatcher.ExpectedResponse ?? AuthenticationResponse.Password;
+        }
     }
 
     [Test]
@@ -29,30 +48,28 @@ public class AsyncStreamingTest
         var input = new Pipe();
         var output = new Pipe();
         var seen = new List<Type>();
-        async ValueTask Dispatch(Message message, IMessageOutput sink, CancellationToken token)
+        var connection = new Connection(input.Reader, output.Writer);
+        var server = ServeAsync(connection, seen, timeout.Token);
+
+        async Task Exchange(string requests, string replies)
         {
-            seen.Add(message.GetType());
-            if (message is Parse)
-                await sink.WriteAsync(ParseComplete.Create(), token);
-            else if (message is Bind)
-                await sink.WriteAsync(BindComplete.Create(), token);
-            else if (message is Flush)
-                await sink.FlushAsync(token);
+            await input.Writer.WriteAsync(Convert.FromHexString(requests), timeout.Token);
+            var response = output.Reader.ReadAsync(timeout.Token).AsTask();
+            if (await Task.WhenAny(server, response) == server)
+                await server;
+            var result = await response;
+            Assert.That(result.Buffer.ToArray(), Is.EqualTo(Convert.FromHexString(replies)));
+            output.Reader.AdvanceTo(result.Buffer.End);
         }
 
-        var connection = new Connection(input.Reader, output.Writer);
-        var server = ServeAsync(connection, Dispatch, timeout.Token);
-        await input.Writer.WriteAsync(Convert.FromHexString(
-            "50000000090078000000" + "420000000C0000000000000000" + "4800000004"));
-        var response = output.Reader.ReadAsync(timeout.Token).AsTask();
-        if (await Task.WhenAny(server, response) == server)
-            await server;
-        var result = await response;
-        Assert.That(result.Buffer.ToArray(), Is.EqualTo(Convert.FromHexString("31000000043200000004")));
-        output.Reader.AdvanceTo(result.Buffer.End);
+        await Exchange("0000001B0003000075736572007500646174616261736500640000", "520000000B0000000A580000");
+        await Exchange("700000000A5800FFFFFFFF", "5200000008000000005A0000000549");
+        await Exchange("50000000090078000000" + "420000000C0000000000000000" + "4800000004",
+            "31000000043200000004");
         await input.Writer.CompleteAsync();
         await server;
-        Assert.That(seen, Is.EqualTo(new[] { typeof(Parse), typeof(Bind), typeof(Flush) }));
+        Assert.That(seen, Is.EqualTo(new[] { typeof(Startup), typeof(SASLInitialResponse),
+            typeof(Parse), typeof(Bind), typeof(Flush) }));
         await connection.Input.CompleteAsync();
         await connection.Output.CompleteAsync();
         await output.Reader.CompleteAsync();

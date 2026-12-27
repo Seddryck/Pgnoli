@@ -1,3 +1,4 @@
+using Pgnoli.Handlers;
 using Pgnoli.Messages;
 using Pgnoli.Messages.Backend.Handshake;
 using Pgnoli.Messages.Backend.Query;
@@ -7,9 +8,13 @@ namespace Pgnoli.InteropTests;
 
 internal sealed class FixtureSession : IDisposable
 {
-    private readonly ProtocolStateMachine protocol = new();
-    private SessionContext Session => protocol.Session!;
-    public void Dispose() => protocol.Dispose();
+    private MessageDispatcher? dispatcher;
+    private SessionContext Session => dispatcher!.Session!;
+    public void Dispose() => dispatcher?.Dispose();
+
+    public MessageDispatcher Connect(IMessageOutput output)
+        => dispatcher = new MessageDispatcher(output, authentication: new Login(),
+            simple: new Simple(this), extended: new Extended(this));
 
     public List<string> Trace { get; } = [];
 
@@ -54,81 +59,57 @@ internal sealed class FixtureSession : IDisposable
         }
     }
 
-    private IEnumerable<Message> DescribeTarget(Describe.DescribePayload target)
+    private sealed class Login : AuthenticationHandler
     {
-        Result portal;
-        if (target.PortalType == PortalType.PreparedStatement)
+        public override ValueTask<AuthenticationResult> AuthenticateAsync(SessionContext session, Message request,
+            CancellationToken token)
         {
-            portal = new Result(Normalize(Session.GetStatement(target.Name).Parse.Sql), []);
-            var parameters = new ParameterDescription.ParameterDescriptionBuilder();
-            if (portal.Sql.Contains("$1"))
-                parameters.With(23); // int4
-            yield return parameters.Build();
+            var options = session.StartupParameters;
+            if (options["user"] != "fixture" || options["database"] != "fixture")
+                throw new InvalidDataException("Unexpected fixture login");
+            return new(AuthenticationResult.Accept(
+                ParameterStatus.ServerVersion("17.6").Build(),
+                ParameterStatus.ServerEncoding("UTF8").Build(),
+                ParameterStatus.ClientEncoding(session.ClientEncoding).Build(),
+                ParameterStatus.WithIntegerDateTimes().Build(),
+                ParameterStatus.Create("standard_conforming_strings", "on"),
+                ParameterStatus.Create("DateStyle", session.DateStyle),
+                ParameterStatus.Create("TimeZone", "UTC"),
+                BackendKeyData.Create(1, 0)));
         }
-        else
-            portal = Bound(target.Name);
-        yield return (Message?)portal.Schema() ?? NoData.Create();
     }
 
-    public IEnumerable<Message> Respond(Message request)
+    private sealed class Simple(FixtureSession owner) : SimpleQueryHandler
     {
-        var step = protocol.Receive(request);
-        switch (step.Action)
+        public override ValueTask<QueryResult> ExecuteAsync(SessionContext session, Query query, CancellationToken token)
+            => new(owner.ExecuteResult(new Result(Normalize(query.Payload.Sql), []), true));
+    }
+
+    private sealed class Extended(FixtureSession owner) : ExtendedQueryHandler
+    {
+        public override ValueTask<Preparation> PrepareAsync(SessionContext session, Parse parse, CancellationToken token)
         {
-            case ProtocolAction.Authenticate:
-                var options = Session.StartupParameters;
-                if (options["user"] != "fixture" || options["database"] != "fixture")
-                    throw new InvalidDataException("Unexpected fixture login");
-                step = protocol.AcceptAuthentication(
-                    ParameterStatus.ServerVersion("17.6").Build(),
-                    ParameterStatus.ServerEncoding("UTF8").Build(),
-                    ParameterStatus.ClientEncoding(Session.ClientEncoding).Build(),
-                    ParameterStatus.WithIntegerDateTimes().Build(),
-                    ParameterStatus.Create("standard_conforming_strings", "on"),
-                    ParameterStatus.Create("DateStyle", Session.DateStyle),
-                    ParameterStatus.Create("TimeZone", "UTC"),
-                    BackendKeyData.Create(1, 0));
-                break;
-            case ProtocolAction.ParseStatement:
-                var result = new Result(Normalize(((Parse)request).Payload.Sql), []);
-                step = protocol.Prepared(result.Schema()?.Payload.Fields ?? Array.Empty<FieldDescription>());
-                break;
-            case ProtocolAction.BindParameters:
-                Validate(((Bind)request).Payload);
-                step = protocol.Succeed();
-                break;
-            case ProtocolAction.Describe:
-                foreach (var reply in DescribeTarget(((Describe)request).Payload))
-                    yield return reply;
-                step = protocol.Succeed();
-                break;
-            case ProtocolAction.ExecuteQuery:
-            case ProtocolAction.ExecutePortal:
-                var target = request is Query query
-                    ? new Result(Normalize(query.Payload.Sql), [])
-                    : Bound(((Execute)request).Payload.Name);
-                ErrorResponse? failure = null;
-                foreach (var reply in Run(target, request is Query))
-                {
-                    if (reply is ErrorResponse error)
-                    {
-                        failure = error;
-                        break;
-                    }
-                    yield return reply;
-                }
-                step = failure == null ? protocol.Succeed() : protocol.Fail(failure);
-                break;
-            case ProtocolAction.Close:
-                step = protocol.Succeed();
-                break;
+            var result = new Result(Normalize(parse.Payload.Sql), []);
+            return new(new Preparation(result.Schema()?.Payload.Fields ?? [],
+                result.Sql.Contains("$1") ? [23] : []));
         }
-        foreach (var frame in step.Frames)
+
+        public override ValueTask<ErrorResponse?> BindAsync(SessionContext session, Bind bind, CancellationToken token)
         {
-            if (frame is ReadyForQuery)
-                Trace.Add("state " + (char)frame.GetBytes()[5]);
-            yield return frame;
+            owner.Validate(bind.Payload);
+            return default;
         }
+
+        public override ValueTask<QueryResult> ExecuteAsync(SessionContext session, Execute execute, CancellationToken token)
+            => new(owner.ExecuteResult(owner.Bound(execute.Payload.Name), false));
+    }
+
+    private QueryResult ExecuteResult(Result target, bool simple)
+    {
+        var frames = Run(target, simple).ToArray();
+        return frames.LastOrDefault() is ErrorResponse error
+            ? QueryResult.Fail(error, frames[..^1])
+            : QueryResult.Complete(frames);
     }
 
     private ErrorResponse Fail(string sqlState, string message)

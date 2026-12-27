@@ -1,5 +1,6 @@
 using Pgnoli.Messages.Backend.Authentication;
 using Pgnoli.Messages.Backend.Query;
+using Pgnoli.Messages.Frontend;
 using Pgnoli.Messages.Frontend.Authentication;
 using Pgnoli.Messages.Frontend.Handshake;
 using Pgnoli.Messages.Frontend.Query;
@@ -31,6 +32,9 @@ public sealed class ProtocolStateMachine : IDisposable
     private enum Phase { Initial, Startup, Authentication, Ready, Extended, CopyIn, CopyOut, Terminated }
     private Phase phase;
     private Message? pending;
+
+    /// <summary>Apply to FrontendParser before decoding the next challenge reply.</summary>
+    public AuthenticationResponse? ExpectedResponse { get; private set; }
 
     /// <summary>Available from accepted Startup until termination. The machine owns its lifetime.</summary>
     public SessionContext? Session { get; private set; }
@@ -71,8 +75,15 @@ public sealed class ProtocolStateMachine : IDisposable
             phase = Phase.Authentication;
             return Dispatch(message, ProtocolAction.Authenticate);
         }
-        if (phase == Phase.Authentication && message is Password)
+        if (phase == Phase.Authentication && (ExpectedResponse, message) is
+            (AuthenticationResponse.Password, Password) or
+            (AuthenticationResponse.GSSResponse, GSSResponse) or
+            (AuthenticationResponse.SASLInitialResponse, SASLInitialResponse) or
+            (AuthenticationResponse.SASLResponse, SASLResponse))
+        {
+            ExpectedResponse = null;
             return Dispatch(message, ProtocolAction.Authenticate);
+        }
         return Violation();
     }
 
@@ -141,25 +152,37 @@ public sealed class ProtocolStateMachine : IDisposable
         return new(action);
     }
 
-    /// <summary>Request another Password response during authentication.</summary>
+    /// <summary>Request a matching reply during authentication.</summary>
     public ProtocolTransition Challenge(Message challenge)
     {
-        if (pending is not (Startup or Password))
+        if (phase != Phase.Authentication || pending == null)
             throw new InvalidOperationException("No authentication in progress.");
-        if (challenge is not (CleartextPassword or MD5Password))
-            throw new ArgumentException("Expected a password challenge.", nameof(challenge));
+        ExpectedResponse = challenge switch
+        {
+            CleartextPassword or MD5Password => AuthenticationResponse.Password,
+            GSS or SSPI or GSSContinue => AuthenticationResponse.GSSResponse,
+            SASL => AuthenticationResponse.SASLInitialResponse,
+            SASLContinue => AuthenticationResponse.SASLResponse,
+            _ => throw new ArgumentException("Expected an authentication challenge.", nameof(challenge))
+        };
         pending = null;
         return new(ProtocolAction.Write, challenge);
     }
 
     /// <summary>Insert host settings and key data between AuthenticationOk and ReadyForQuery.</summary>
     public ProtocolTransition AcceptAuthentication(params Message[] settings)
+        => CompleteAuthentication(null, settings);
+
+    internal ProtocolTransition CompleteAuthentication(SASLFinal? final, Message[] settings)
     {
-        if (pending is not (Startup or Password))
+        if (phase != Phase.Authentication || pending == null)
             throw new InvalidOperationException("No authentication in progress.");
+        if (final != null && pending is not (SASLInitialResponse or SASLResponse))
+            throw new InvalidOperationException("Expected a SASL response.");
         if (settings.Any(m => m is not (Backend.Handshake.ParameterStatus or Backend.Handshake.BackendKeyData)))
             throw new ArgumentException("Expected ParameterStatus or BackendKeyData.", nameof(settings));
-        return Ready(new Message[] { Ok.Create() }.Concat(settings).ToArray());
+        var frames = settings.Prepend<Message>(Ok.Create());
+        return Ready((final == null ? frames : frames.Prepend(final)).ToArray());
     }
 
     /// <summary>Complete Parse with the schema and optional inferred parameter types.</summary>
@@ -180,7 +203,7 @@ public sealed class ProtocolStateMachine : IDisposable
             case SslRequest:
                 phase = Phase.Startup;
                 return Finish();
-            case Startup or Password:
+            case Startup or Password or GSSResponse or SASLInitialResponse or SASLResponse:
                 return AcceptAuthentication();
             case Query when phase != Phase.CopyIn && phase != Phase.CopyOut:
                 return Ready();
@@ -239,7 +262,7 @@ public sealed class ProtocolStateMachine : IDisposable
         ArgumentNullException.ThrowIfNull(error);
         if (pending == null)
             throw new InvalidOperationException("No operation awaiting failure.");
-        if (pending is Startup or Password or SslRequest || error.Payload.Severity is ErrorSeverity.Fatal or ErrorSeverity.Panic)
+        if (phase == Phase.Authentication || pending is SslRequest || error.Payload.Severity is ErrorSeverity.Fatal or ErrorSeverity.Panic)
         {
             Dispose();
             return new(ProtocolAction.Terminate, error);
@@ -271,6 +294,7 @@ public sealed class ProtocolStateMachine : IDisposable
     public void Dispose()
     {
         phase = Phase.Terminated;
+        ExpectedResponse = null;
         pending = null;
         Session?.Dispose();
         Session = null;
