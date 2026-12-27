@@ -28,7 +28,11 @@ namespace Pgnoli.Messages.Backend.Query
 
         protected internal override void ReadPayload(Buffer buffer)
         {
-            var parameterCount = buffer.ReadShort();
+            var parameterCount = (ushort)buffer.ReadShort();
+            int required = parameterCount * sizeof(int);
+            if (required > buffer.Length - buffer.Position)
+                throw new BufferOverflowException(buffer.Length, buffer.Position, required);
+
             Payload = new ParameterDescriptionPayload();
             for (int i = 0; i < parameterCount; i++)
                 Payload.AddParameterType(buffer.ReadInt());
