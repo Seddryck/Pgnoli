@@ -6,6 +6,8 @@
   href: tutorials.md
 - name: Processing queries
   href: queries.md
+- name: Driving a connection
+  href: protocol.md
 - name: Returning results
   href: results.md
 - name: Working with data

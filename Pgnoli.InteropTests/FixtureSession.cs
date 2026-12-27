@@ -1,24 +1,19 @@
 using Pgnoli.Messages;
-using Pgnoli.Messages.Backend.Authentication;
 using Pgnoli.Messages.Backend.Handshake;
 using Pgnoli.Messages.Backend.Query;
-using Pgnoli.Messages.Frontend.Handshake;
 using Pgnoli.Messages.Frontend.Query;
-using Pgnoli.Options.DateStyles;
-using Pgnoli.Types.TypeHandlers;
 
 namespace Pgnoli.InteropTests;
 
-internal sealed class FixtureSession
+internal sealed class FixtureSession : IDisposable
 {
-    private readonly Dictionary<string, string> statements = new();
-    private readonly Dictionary<string, Portal> portals = new();
-    private readonly TypeHandlerFactory handlers = new(new DateStyleFactory().Instantiate("ISO, YMD"));
-    private char state = 'I';
-    private bool recovering;
+    private readonly ProtocolStateMachine protocol = new();
+    private SessionContext Session => protocol.Session!;
+    public void Dispose() => protocol.Dispose();
+
     public List<string> Trace { get; } = [];
 
-    private record Portal(string Sql, EncodingFormat[] Formats)
+    private record Result(string Sql, EncodingFormat[] Formats)
     {
         public EncodingFormat Format(int index) => Formats.Length switch
         {
@@ -39,15 +34,15 @@ internal sealed class FixtureSession
 
     private static string Normalize(string sql) => sql.Trim().TrimEnd(';').ToLowerInvariant();
 
-    private Message Ready()
+    private Result Bound(string name)
     {
-        Trace.Add("state " + state);
-        return ReadyForQuery.Create(state);
+        var portal = Session.GetPortal(name);
+        return new Result(Normalize(portal.Statement.Parse.Sql), portal.Binding.ResultsFormat.GetAll());
     }
 
-    private void BindPortal(Bind.BindPayload bind)
+    private void Validate(Bind.BindPayload bind)
     {
-        var sql = statements[bind.Source];
+        var sql = Normalize(Session.GetStatement(bind.Source).Parse.Sql);
         if (sql.Contains("$1"))
         {
             var parameter = bind.Parameters.Single();
@@ -57,121 +52,121 @@ internal sealed class FixtureSession
             if (parameter.Value is not { } value || !value.SequenceEqual(bytes))
                 throw new InvalidDataException("Expected fixture parameter " + expected);
         }
-        portals[bind.Destination] = new Portal(sql, bind.ResultsFormat.GetAll());
     }
 
     private IEnumerable<Message> DescribeTarget(Describe.DescribePayload target)
     {
-        Portal portal;
+        Result portal;
         if (target.PortalType == PortalType.PreparedStatement)
         {
-            portal = new Portal(statements[target.Name], []);
+            portal = new Result(Normalize(Session.GetStatement(target.Name).Parse.Sql), []);
             var parameters = new ParameterDescription.ParameterDescriptionBuilder();
             if (portal.Sql.Contains("$1"))
                 parameters.With(23); // int4
             yield return parameters.Build();
         }
         else
-            portal = portals[target.Name];
+            portal = Bound(target.Name);
         yield return (Message?)portal.Schema() ?? NoData.Create();
     }
 
     public IEnumerable<Message> Respond(Message request)
     {
-        if (recovering && request is not Sync)
-            yield break;
-
-        switch (request)
+        var step = protocol.Receive(request);
+        switch (step.Action)
         {
-            case Startup startup when startup.Payload.Options["user"] == "fixture"
-                && startup.Payload.Options["database"] == "fixture":
-                yield return Ok.Create();
-                yield return ParameterStatus.ServerVersion("17.6").Build();
-                yield return ParameterStatus.ServerEncoding("UTF8").Build();
-                yield return ParameterStatus.ClientEncoding("UTF8").Build();
-                yield return ParameterStatus.WithIntegerDateTimes().Build();
-                yield return ParameterStatus.Create("standard_conforming_strings", "on");
-                yield return ParameterStatus.Create("DateStyle", "ISO, YMD");
-                yield return ParameterStatus.Create("TimeZone", "UTC");
-                yield return BackendKeyData.Create(1, 0);
-                yield return Ready();
+            case ProtocolAction.Authenticate:
+                var options = Session.StartupParameters;
+                if (options["user"] != "fixture" || options["database"] != "fixture")
+                    throw new InvalidDataException("Unexpected fixture login");
+                step = protocol.AcceptAuthentication(
+                    ParameterStatus.ServerVersion("17.6").Build(),
+                    ParameterStatus.ServerEncoding("UTF8").Build(),
+                    ParameterStatus.ClientEncoding(Session.ClientEncoding).Build(),
+                    ParameterStatus.WithIntegerDateTimes().Build(),
+                    ParameterStatus.Create("standard_conforming_strings", "on"),
+                    ParameterStatus.Create("DateStyle", Session.DateStyle),
+                    ParameterStatus.Create("TimeZone", "UTC"),
+                    BackendKeyData.Create(1, 0));
                 break;
-            case Query query:
-                foreach (var reply in Run(new Portal(Normalize(query.Payload.Sql), []), true))
+            case ProtocolAction.ParseStatement:
+                var result = new Result(Normalize(((Parse)request).Payload.Sql), []);
+                step = protocol.Prepared(result.Schema()?.Payload.Fields ?? Array.Empty<FieldDescription>());
+                break;
+            case ProtocolAction.BindParameters:
+                Validate(((Bind)request).Payload);
+                step = protocol.Succeed();
+                break;
+            case ProtocolAction.Describe:
+                foreach (var reply in DescribeTarget(((Describe)request).Payload))
                     yield return reply;
-                yield return Ready();
+                step = protocol.Succeed();
                 break;
-            case Parse parse:
-                statements[parse.Payload.Name] = Normalize(parse.Payload.Sql);
-                yield return ParseComplete.Create();
-                break;
-            case Bind bind:
-                BindPortal(bind.Payload);
-                yield return BindComplete.Create();
-                break;
-            case Describe describe:
-                foreach (var reply in DescribeTarget(describe.Payload))
+            case ProtocolAction.ExecuteQuery:
+            case ProtocolAction.ExecutePortal:
+                var target = request is Query query
+                    ? new Result(Normalize(query.Payload.Sql), [])
+                    : Bound(((Execute)request).Payload.Name);
+                ErrorResponse? failure = null;
+                foreach (var reply in Run(target, request is Query))
+                {
+                    if (reply is ErrorResponse error)
+                    {
+                        failure = error;
+                        break;
+                    }
                     yield return reply;
+                }
+                step = failure == null ? protocol.Succeed() : protocol.Fail(failure);
                 break;
-            case Execute execute:
-                foreach (var reply in Run(portals[execute.Payload.Name], false))
-                    yield return reply;
+            case ProtocolAction.Close:
+                step = protocol.Succeed();
                 break;
-            case Close close:
-                if (close.Payload.PortalType == PortalType.PreparedStatement)
-                    statements.Remove(close.Payload.Name);
-                else
-                    portals.Remove(close.Payload.Name);
-                yield return CloseComplete.Create();
-                break;
-            case Flush:
-                break;
-            case Sync:
-                recovering = false;
-                yield return Ready();
-                break;
-            default:
-                throw new InvalidDataException(request.GetType().Name);
+        }
+        foreach (var frame in step.Frames)
+        {
+            if (frame is ReadyForQuery)
+                Trace.Add("state " + (char)frame.GetBytes()[5]);
+            yield return frame;
         }
     }
 
-    private ErrorResponse Fail(bool simple, string sqlState, string message)
+    private ErrorResponse Fail(string sqlState, string message)
     {
-        recovering = !simple;
-        if (state == 'T')
-            state = 'E';
+        if (Session.Status == TransactionStatus.InTransaction)
+            Session.ReportTransaction(TransactionStatus.FailedTransaction);
         return ErrorResponse.Error(sqlState, message).Build();
     }
 
     private CommandComplete EndTransaction(string sql)
     {
-        var tag = state == 'E' ? "ROLLBACK" : sql.ToUpperInvariant();
-        state = 'I';
+        var tag = Session.Status == TransactionStatus.FailedTransaction ? "ROLLBACK" : sql.ToUpperInvariant();
+        Session.ReportTransaction(TransactionStatus.Idle);
         return CommandComplete.Create(tag);
     }
 
-    private IEnumerable<Message> Run(Portal portal, bool simple)
+    private IEnumerable<Message> Run(Result portal, bool simple)
     {
         var schema = portal.Schema();
         var formats = schema == null ? "" : string.Join(",", schema.Payload.Fields.Select(f => f.FormatCode));
         Trace.Add($"{(simple ? "simple" : "extended")} {portal.Sql} [{formats}]");
-        if (state == 'E' && portal.Sql is not ("rollback" or "commit"))
+        if (Session.Status == TransactionStatus.FailedTransaction && portal.Sql is not ("rollback" or "commit"))
         {
-            yield return Fail(simple, "25P02", "current transaction is aborted, commands ignored until end of transaction block");
+            yield return Fail("25P02", "current transaction is aborted, commands ignored until end of transaction block");
             yield break;
         }
 
         switch (portal.Sql)
         {
             case "begin":
-                state = 'T';
+                Session.ReportTransaction(TransactionStatus.InTransaction);
                 yield return CommandComplete.Create("BEGIN");
                 yield break;
             case "commit" or "rollback":
                 yield return EndTransaction(portal.Sql);
                 yield break;
             case "select 1/$1" or "select 1/0":
-                yield return Fail(simple, "22012", "division by zero");
+                yield return Fail("22012", "division by zero");
                 yield break;
         }
 
@@ -185,7 +180,7 @@ internal sealed class FixtureSession
 
     private IEnumerable<Message> SelectRows(string sql, RowDescription schema)
     {
-        var rows = new DataRowSerializer(schema.Payload.Fields, handlers);
+        var rows = Session.UseRows(schema.Payload.Fields);
         if (sql == "select 42")
         {
             yield return rows.Build(42);

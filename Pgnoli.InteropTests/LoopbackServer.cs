@@ -37,13 +37,13 @@ internal static class LoopbackServer
                     pending -= consumed;
                     buffer.AsSpan(consumed, pending).CopyTo(buffer);
                     trace("> " + request.GetType().Name);
-                    if (request is Terminate)
-                        return;
                     foreach (var reply in respond(request))
                     {
                         await stream.WriteAsync(reply.GetBytes(), token);
                         trace("< " + reply.GetType().Name);
                     }
+                    if (request is Terminate)
+                        return;
                 }
             }
         }
