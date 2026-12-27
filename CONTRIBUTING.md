@@ -74,6 +74,10 @@ Open [the project preview](http://localhost:8080/Pgnoli/). Omit `--serve` for CI
 Edit `docs` and its table of contents. The disposable copy and HTML live under
 `artifacts/site`. The build treats DocFX warnings and broken project links as failures.
 
+Use `python build/site_build.py --guide-only --serve` to work on the guide
+without release assets. This skips the generated Reference pages. The guide
+examples and diagrams are independent of the compatibility archive.
+
 The default build resolves the latest stable GitHub Release once via the
 authenticated `gh` CLI and downloads the archive and checksum by asset ID.
 For offline review, download the **compatibility** and **packages** CI artifacts
@@ -112,11 +116,14 @@ YAML under `artifacts/site/metadata` locally and leave it out of commits.
 Place `// sample:unique-name` and `// end-sample` around executable code in
 `Pgnoli.ConsumerTests`. Keep setup that the reader needs inside and assertions,
 NUnit attributes and fixture plumbing outside. Use `{{sample:imports unique-name}}`
-on its own line in a guide to combine regions into a copyable program. The site
-links each region to its source. Use `dotnet test Pgnoli.ConsumerTests -f net8.0
---filter FullyQualifiedName~QuickstartTest` for the first example. The public
-test project compiles every sample in CI. The website checks all identifiers
-without compiling the library.
+on its own line in a guide to combine regions into a copyable program. The site links each region to its source.
+
+The Answer server uses C# blocks in the guide itself. `answer_programs` in
+`build/snippets.py` applies the edits in reading order. Both the example
+downloads and `build/check_examples.py` use those complete programs. The
+checker compiles them against a supplied package, starts each on a temporary
+loopback port and verifies the replies. Add `--backend` when testing a
+package with public `BackendParser` to include the optional inspector.
 
 ## Verify protocol documentation
 

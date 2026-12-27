@@ -75,6 +75,16 @@ class ImportTest(unittest.TestCase):
             self.assertEqual(render_messages(root, manifest, data), {"Ok": "backend-ok"})
             self.assertIn("BackendParser.Parse or TryParse", page.read_text())
 
+    def test_public_reply_names_the_backend_parser(self):
+        self.data["messages.json"][0]["parse"] = "public"
+        self.data["authentication.json"][0]["parse"] = "public"
+        manifest, data = validate(*self.pack())
+        with TemporaryDirectory() as tmp:
+            page = Path(tmp) / "messages.md"
+            page.write_text("{{message:Backend R/0 Ok Authentication}}")
+            render_messages(page.parent, manifest, data)
+            self.assertIn("BackendParser.Parse", page.read_text(encoding="utf-8"))
+
     def test_reject_api_drift(self):
         manifest, data = validate(*self.pack())
         with TemporaryDirectory() as tmp:

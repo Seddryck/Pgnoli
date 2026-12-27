@@ -1,4 +1,4 @@
-# Protocol message reference
+# Message catalogue
 
 Use the index to look up a name, direction or code. A frontend message comes
 from the client. A backend message comes from the server. For example, C means
@@ -107,7 +107,7 @@ Start a simple exchange while ready. A result-bearing command returns a descript
 **Payload**  One query string. The example contains nine SQL bytes plus a terminator.
 
 Build with `Query.Create("SELECT 42")` and serialize with `GetBytes()`.
-See the [simple query exchange](tutorials.md#simple-query).
+See the [simple query exchange](queries.md#simple-queries).
 
 {{message:Backend I EmptyQueryResponse Simple query}}
 
@@ -116,7 +116,7 @@ Answer an empty query. For a simple query, send ReadyForQuery next. An empty res
 **Payload**  No payload. Length 4.
 
 Build with `EmptyQueryResponse.Create()` and serialize with `GetBytes()`.
-See the [simple query exchange](tutorials.md#simple-query).
+See the [simple query exchange](queries.md#simple-queries).
 
 {{message:Frontend P Parse Extended query}}
 
@@ -127,7 +127,7 @@ OIDs, then the Int32 OIDs. A zero OID requests inference. The builder accepts
 up to 65,535 type hints and rejects the next one without changing the statement.
 
 Build with `Parse.Sql("SELECT $1").WithParameterType(23).Build()` and serialize with `GetBytes()`.
-See the [extended query exchange](tutorials.md#parameterized-query).
+See the [extended query exchange](queries.md#prepared-statements).
 
 {{message:Backend 1 ParseComplete Extended query}}
 
@@ -136,7 +136,7 @@ Acknowledge a successful Parse before processing Bind.
 **Payload**  No payload. Length 4.
 
 Build with `ParseComplete.Create()` and serialize with `GetBytes()`.
-See the [extended query exchange](tutorials.md#parameterized-query).
+See the [extended query exchange](queries.md#prepared-statements).
 
 {{message:Frontend B Bind Extended query}}
 
@@ -145,7 +145,7 @@ Create a portal from an existing statement before Describe or Execute. The examp
 **Payload**  Destination and source strings, counted parameter formats, Int16 value count, each Int32 length and value, then counted result formats. A -1 length denotes NULL.
 
 Build with `Bind.UnnamedPortal.WithParameter(EncodingFormat.Text, new byte[] { 52, 50 }).Build()` and serialize with `GetBytes()`.
-See the [extended query exchange](tutorials.md#parameterized-query).
+See the [extended query exchange](queries.md#prepared-statements).
 
 {{message:Backend 2 BindComplete Extended query}}
 
@@ -154,7 +154,7 @@ Acknowledge successful portal creation before Describe or Execute.
 **Payload**  No payload. Length 4.
 
 Build with `BindComplete.Create()` and serialize with `GetBytes()`.
-See the [extended query exchange](tutorials.md#parameterized-query).
+See the [extended query exchange](queries.md#prepared-statements).
 
 {{message:Frontend D Describe Extended query}}
 
@@ -163,7 +163,7 @@ Ask for a prepared statement or portal schema before execution.
 **Payload**  ASCII S (statement) or P (portal), then name string. Empty selects the unnamed object.
 
 Build with `Describe.UnnamedPortal.Build()` and serialize with `GetBytes()`.
-See the [extended query exchange](tutorials.md#parameterized-query).
+See the [extended query exchange](queries.md#prepared-statements).
 
 {{message:Backend t ParameterDescription Extended query}}
 
@@ -172,7 +172,7 @@ Answer a statement Describe before the result metadata. Portal Describe skips th
 **Payload**  Unsigned 16-bit count followed by that many Int32 parameter OIDs. The example names int4.
 
 Build with `new ParameterDescription.ParameterDescriptionBuilder().With(23).Build()` and serialize with `GetBytes()`.
-See the [extended query exchange](tutorials.md#parameterized-query).
+See the [extended query exchange](queries.md#prepared-statements).
 
 {{message:Backend n NoData Extended query}}
 
@@ -181,7 +181,7 @@ Answer Describe when the statement or portal has no result columns. For a statem
 **Payload**  No payload. Length 4.
 
 Build with `NoData.Create()` and serialize with `GetBytes()`.
-See the [extended query exchange](tutorials.md#parameterized-query).
+See the [extended query exchange](queries.md#prepared-statements).
 
 {{message:Frontend E Execute Extended query}}
 
@@ -190,7 +190,7 @@ Run the bound portal after Bind. A positive row limit can suspend execution.
 **Payload**  Portal name string and Int32 maximum rows. Zero requests all rows.
 
 Build with `Execute.Create("", 0)` and serialize with `GetBytes()`.
-See the [extended query exchange](tutorials.md#parameterized-query).
+See the [extended query exchange](queries.md#prepared-statements).
 
 {{message:Backend s PortalSuspended Extended query}}
 
@@ -199,7 +199,7 @@ Pause a limited Execute with more rows pending. Keep the portal open for another
 **Payload**  No payload. Length 4.
 
 Build with `PortalSuspended.Create()` and serialize with `GetBytes()`.
-See the [extended query exchange](tutorials.md#parameterized-query).
+See the [extended query exchange](queries.md#prepared-statements).
 
 {{message:Frontend C Close Extended query}}
 
@@ -208,7 +208,7 @@ Release a portal or statement while processing an extended exchange.
 **Payload**  ASCII S for statement or P for portal then name string. Empty identifies the unnamed object.
 
 Build with `Close.UnnamedPortal.Build()` and serialize with `GetBytes()`.
-See the [extended query exchange](tutorials.md#parameterized-query).
+See the [extended query exchange](queries.md#prepared-statements).
 
 {{message:Backend 3 CloseComplete Extended query}}
 
@@ -217,7 +217,7 @@ Acknowledge successful Close. Wait for Sync before returning readiness.
 **Payload**  No payload. Length 4.
 
 Build with `CloseComplete.Create()` and serialize with `GetBytes()`.
-See the [extended query exchange](tutorials.md#parameterized-query).
+See the [extended query exchange](queries.md#prepared-statements).
 
 {{message:Frontend H Flush Extended query}}
 
@@ -226,7 +226,7 @@ Ask the server to flush pending output. The host drains its write buffer without
 **Payload**  No payload. Length 4.
 
 Build with `Flush.Create()` and serialize with `GetBytes()`.
-See the [extended query exchange](tutorials.md#parameterized-query).
+See the [extended query exchange](queries.md#prepared-statements).
 
 {{message:Frontend S Sync Extended query}}
 
@@ -235,7 +235,7 @@ Finish an extended cycle. Recover from an extended error by discarding commands 
 **Payload**  No payload. Length 4.
 
 Build with `Sync.Create()` and serialize with `GetBytes()`.
-See the [extended query exchange](tutorials.md#parameterized-query).
+See the [extended query exchange](queries.md#prepared-statements).
 
 {{message:Backend T RowDescription Results}}
 
@@ -244,7 +244,7 @@ Describe columns before simple rows or in response to Describe. Retain the order
 **Payload**  Int16 count. Per field, name string, Int32 table OID, Int16 attribute, Int32 type OID, Int16 size, Int32 modifier, Int16 format.
 
 Build with `RowDescription.Message.With<int>("n", EncodingFormat.Text).Build()` and serialize with `GetBytes()`.
-See the [results exchange](tutorials.md#returning-result-sets).
+See the [results exchange](results.md).
 
 {{message:Backend D DataRow Results}}
 
@@ -253,7 +253,7 @@ Send one tuple per row before CommandComplete. Decode with rows.Read(bytes) on a
 **Payload**  Int16 count then each Int32 byte length and payload. NULL uses -1 without bytes. Empty uses 0. The sample has text 42.
 
 Build with `rows.Build(42)` and serialize with `GetBytes()`.
-See the [results exchange](tutorials.md#returning-result-sets).
+See the [results exchange](results.md).
 
 {{message:Backend C CommandComplete Results}}
 
@@ -268,7 +268,7 @@ an unsigned 64-bit count. The legacy `RowCount` returns zero for a missing
 count and throws on overflow.
 
 Build with `CommandComplete.Select(1).Build()` and serialize with `GetBytes()`.
-See the [results exchange](tutorials.md#returning-result-sets).
+See the [results exchange](results.md).
 
 {{message:Backend E ErrorResponse Errors}}
 
@@ -281,7 +281,7 @@ invariant V field when available. Translated S text is retained in
 `Payload.LocalizedSeverity`.
 
 Build with `ErrorResponse.Error("0A000", "x").Build()` and serialize with `GetBytes()`.
-See the [errors exchange](tutorials.md#simple-query).
+See the [errors exchange](queries.md#simple-queries).
 
 {{message:Frontend X Terminate Termination}}
 

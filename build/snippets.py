@@ -55,3 +55,21 @@ def expand(stage, project):
         page.write_text(text, encoding="utf-8")
     for name in regions:
         validate(name, project)
+
+
+def blocks(stage, page):
+    source = (stage / f"{page}.md").read_text(encoding="utf-8")
+    return re.findall(r"^```csharp\n(.*?)\n```", source, re.M | re.S)
+
+
+def answer_programs(stage):
+    """Apply the reader's edits once for both the downloadable files and the TCP tests."""
+    first, = blocks(stage, "quickstart")
+    startup, = blocks(stage, "tutorials")
+    loop, handler = blocks(stage, "queries")
+    simple, = blocks(stage, "results")
+    extended = first.replace("using var session", startup + "\nusing var session")
+    extended = (extended[:extended.index("while (Receive")] + loop + "\n\n"
+                + extended[extended.index("void Simple"):] + "\n\n" + handler)
+    table = extended[:extended.index("void Simple")] + simple + "\n\n" + extended[extended.index("void Send"):]
+    return {"static": first, "parameter": extended, "table": table}

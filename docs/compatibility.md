@@ -1,4 +1,4 @@
-# Read the compatibility report
+# Protocol support and limitations
 
 Each matrix names the NuGet version and links to the source commit that
 produced it. In a pull request or local preview the inputs can come from an

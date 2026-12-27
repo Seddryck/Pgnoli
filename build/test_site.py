@@ -4,7 +4,7 @@ import unittest
 
 from site_build import check_links
 from snippets import expand
-from diagrams import diagram
+from diagrams import diagram, render_exchanges
 
 
 class SampleTest(unittest.TestCase):
@@ -24,6 +24,16 @@ class SampleTest(unittest.TestCase):
 
 
 class DiagramTest(unittest.TestCase):
+    def test_preview_uses_handwritten_directions_without_release_links(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "messages.md").write_text("{{message:Backend Z ReadyForQuery Startup}}")
+            page = root / "queries.md"
+            page.write_text("{{sequence:ReadyForQuery}}")
+            self.assertEqual(render_exchanges(root, link=False), ["queries"])
+            self.assertIn("Pgnoli server → Client", page.read_text(encoding="utf-8"))
+            self.assertNotIn("href", page.read_text(encoding="utf-8"))
+
     def test_simple_exchange_order_and_keyboard_links(self):
         names = "Query RowDescription DataRow CommandComplete ReadyForQuery"
         anchors = {n: ("frontend-" if n == "Query" else "backend-") + n.lower() for n in names.split()}
