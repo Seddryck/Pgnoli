@@ -44,6 +44,11 @@ To reproduce the test runs locally, install the .NET 11 SDK and each target
 runtime, then run `dotnet test Pgnoli.sln -c Release`. Use **Run workflow** in
 GitHub Actions to verify a branch without publishing.
 
+The separate [client interoperability suite](Pgnoli.InteropTests/README.md)
+checks loopback sessions with Npgsql, psql, pgJDBC and Psycopg. See the matrix
+for supported scenarios, client versions and focused commands. Each client
+has its own CI job and TRX artifact.
+
 ### NuGet publishing for maintainers
 
 Successful pushes to `main` can publish the same packages that CI built and tested.
