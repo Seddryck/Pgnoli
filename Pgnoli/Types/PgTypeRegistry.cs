@@ -20,6 +20,11 @@ public sealed class PgTypeRegistry
     {
         Register<Guid>(new Uuid(), _ => new Text.ValueHandler<Guid>(v => v.ToString("D"), s => Guid.ParseExact(s, "D")),
             () => new Binary.PayloadHandler<Guid>(UuidCodec.Encode, UuidCodec.Decode, 16));
+        Register<byte[]>(new PgType(17, -1, -1), _ => new Text.ByteaTypeHandler(),
+            () => new Binary.PayloadHandler<byte[]>(bytes => bytes, bytes => bytes));
+        Register<string>(new PgType(19, 64, -1), _ => new Text.ValueHandler<string>(ValidateName, ValidateName),
+            () => new Binary.PayloadHandler<string>(s => Utf8.GetBytes(ValidateName(s)),
+                bytes => ValidateName(Utf8.GetString(bytes))), defaultForClr: false);
         Register<string>(new Varchar(), _ => new Text.StringTypeHandler(), () => new Binary.StringTypeHandler());
         Register<char>(new BpChar(), _ => new Text.CharTypeHandler(), () => new Binary.CharTypeHandler());
         Register<bool>(new Bool(), _ => new Text.BooleanTypeHandler(), () => new Binary.BooleanTypeHandler());
@@ -38,6 +43,13 @@ public sealed class PgTypeRegistry
         Register<string>(new PgType(25, -1, -1), _ => new Text.StringTypeHandler(),
             () => new Binary.StringTypeHandler(), defaultForClr: false);
     }
+
+    private static readonly System.Text.UTF8Encoding Utf8 = new(false, true);
+
+    private static string ValidateName(string value)
+        => !value.Contains('\0') && Utf8.GetByteCount(value) < 64 ? value
+            : throw new FormatException("A PostgreSQL name must fit in 63 UTF-8 bytes and contain no NUL.");
+
 
     public void Register<T>(PgType type, Func<IDateStyle, ITypeHandler>? text,
         Func<ITypeHandler>? binary, bool defaultForClr = true)

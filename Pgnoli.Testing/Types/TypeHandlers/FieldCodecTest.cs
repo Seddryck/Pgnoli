@@ -49,6 +49,20 @@ public class FieldCodecTest
     }
 
     [Test]
+    public void StringsAndBytes()
+    {
+        Check(25, "é", "é", "C3A9");
+        Check(19, "猫", "猫", "E78CAB");
+        Reject(19, new string('é', 32));
+        Check(17, Array.Empty<byte>(), @"\x", "");
+        Check(17, new byte[] { 0, 92, 255 }, @"\x005cff", "005cff");
+        var input = new Buffer(Field(Encoding.ASCII.GetBytes(@"A\\\000\377")));
+        Assert.That(Handler(17, EncodingFormat.Text).Read(ref input), Is.EqualTo(new byte[] { 65, 92, 0, 255 }));
+        Reject(17, @"\400");
+        Reject(17, @"\x1 0");
+    }
+
+    [Test]
     public void Uuid()
     {
         const string id = "00112233-4455-6677-8899-aabbccddeeff";
