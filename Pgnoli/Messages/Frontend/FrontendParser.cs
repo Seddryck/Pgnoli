@@ -44,8 +44,12 @@ public class FrontendParser
         var code = (char)bytes[0];
         return code switch
         {
-            '\0' when bytes.Length == 8      => new Handshake.SslRequest(bytes),
-            '\0'                            => new Handshake.Startup(bytes),
+            '\0'                            => new MessageReader(bytes).ReadDiscriminator(0) switch
+            {
+                Handshake.SslRequest.RequestCode => new Handshake.SslRequest(bytes),
+                int version when version >> 16 == 3 => new Handshake.Startup(bytes),
+                int request => throw new MessageUnexpectedCodeException("startup request or protocol version", request),
+            },
             Authentication.Password.Code    => new Authentication.Password(bytes),
             Query.Bind.Code                 => new Query.Bind(bytes),
             Query.Close.Code                => new Query.Close(bytes),

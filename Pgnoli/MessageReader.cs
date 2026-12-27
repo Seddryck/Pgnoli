@@ -17,6 +17,18 @@ internal readonly ref struct MessageReader
         return source.Slice(position, size);
     }
 
+    internal int ReadDiscriminator(int prefix)
+    {
+        if (!TryGetFrameLength(prefix, out int length))
+        {
+            int declared = BinaryPrimitives.ReadInt32BigEndian(Slice(prefix, sizeof(int)));
+            throw new MessageUnexpectedLengthException(typeof(Message), declared, source.Length - prefix);
+        }
+
+        var frame = new MessageReader(source[..length]);
+        return BinaryPrimitives.ReadInt32BigEndian(frame.Slice(prefix + sizeof(int), sizeof(int)));
+    }
+
     internal int CStringLength(int position)
     {
         var length = Slice(position, source.Length - position).IndexOf((byte)0);

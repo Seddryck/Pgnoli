@@ -34,15 +34,24 @@ namespace Pgnoli.Messages.Backend
 
         protected Message Decode(byte[] bytes) 
         { 
-            var code = Convert.ToChar(bytes[0]);
+            ArgumentNullException.ThrowIfNull(bytes);
+            if (bytes.Length == 0)
+                throw new BufferEmptyException();
+
+            var code = (char)bytes[0];
             return code switch
             {
                 Handshake.BackendKeyData.Code           => new Handshake.BackendKeyData(bytes),
                 Handshake.ReadyForQuery.Code            => new Handshake.ReadyForQuery(bytes),
                 Handshake.ParameterStatus.Code            => new Handshake.ParameterStatus(bytes),
-                //Authentication.CleartextPassword.Code   => new Authentication.CleartextPassword(bytes),
-                //Authentication.MD5Password.Code         => new Authentication.MD5Password(bytes),
-                Authentication.Ok.Code                   => new Authentication.Ok(bytes),
+                Authentication.Ok.Code                  => new MessageReader(bytes).ReadDiscriminator(1) switch
+                {
+                    0 => new Authentication.Ok(bytes),
+                    3 => new Authentication.CleartextPassword(bytes),
+                    5 => new Authentication.MD5Password(bytes),
+                    int subtype => throw new MessageUnexpectedCodeException("authentication", subtype),
+                },
+                Query.ParameterDescription.Code         => new Query.ParameterDescription(bytes),
                 Query.BindComplete.Code                 => new Query.BindComplete(bytes),
                 Query.CloseComplete.Code                => new Query.CloseComplete(bytes),
                 Query.CommandComplete.Code              => new Query.CommandComplete(bytes),
@@ -50,7 +59,7 @@ namespace Pgnoli.Messages.Backend
                 Query.ErrorResponse.Code                => new Query.ErrorResponse(bytes),
                 Query.ParseComplete.Code                => new Query.ParseComplete(bytes),
                 Query.RowDescription.Code               => new Query.RowDescription(bytes, Context.TypeHandlerFactory.Registry),
-                _ => throw new ArgumentException(nameof(bytes)),
+                _ => throw new MessageUnexpectedCodeException(code, bytes),
             };
         }
     }
