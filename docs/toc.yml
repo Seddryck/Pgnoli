@@ -1,5 +1,7 @@
 - name: Server guide
   href: index.md
+- name: Getting started
+  href: quickstart.md
 - name: Architecture
   href: design.md
 - name: Compatibility

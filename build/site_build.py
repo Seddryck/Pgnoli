@@ -63,6 +63,8 @@ def main():
         shutil.rmtree(OUT)
     stage = OUT / "docs"
     shutil.copytree(ROOT / "docs", stage)
+    page = stage / "quickstart.md"
+    page.write_text(page.read_text(encoding="utf-8").replace("{{version}}", manifest["version"]), encoding="utf-8")
     matrices(stage, manifest, data)
     expand(stage, ROOT / "Pgnoli.ConsumerTests")
     subprocess.run(["dotnet", "docfx", "build", str(stage / "docfx.json"),
