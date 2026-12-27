@@ -50,6 +50,61 @@ env:
   DOTNET_NOLOGO: '1'
 
 jobs:
+  interop:
+    name: Interop (${{ matrix.client }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        client: [Npgsql, Psql, PgJdbc, Psycopg]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: |
+            10.0.x
+            11.0.x
+      - name: Prepare psql
+        if: matrix.client == 'Psql'
+        run: |
+          docker pull postgres:17.6-bookworm
+          cat > "$RUNNER_TEMP/psql" <<'EOF'
+          #!/bin/sh
+          exec docker run --rm -i --network host -e PGCLIENTENCODING --entrypoint psql postgres:17.6-bookworm "$@"
+          EOF
+          chmod +x "$RUNNER_TEMP/psql"
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+      - name: Prepare pgJDBC
+        if: matrix.client == 'PgJdbc'
+        run: |
+          java -version
+          jar=postgresql-42.7.8.jar
+          curl -fsSL --retry 3 "https://repo.maven.apache.org/maven2/org/postgresql/postgresql/42.7.8/$jar" -o "$jar"
+          echo "2a32a9dcbc42d67a50ad3a0de5efd102c8d2be46720045f2cbd6689f160ab7c7  $jar" | sha256sum -c -
+          echo "PGJDBC_JAR=$PWD/$jar" >> "$GITHUB_ENV"
+      - name: Prepare Psycopg
+        if: matrix.client == 'Psycopg'
+        run: |
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/python" -m pip install 'psycopg[binary]==3.2.10'
+          echo "$RUNNER_TEMP/venv/bin" >> "$GITHUB_PATH"
+      - name: Run loopback session
+        run: >-
+          dotnet test Pgnoli.InteropTests -c Release -f net10.0
+          --filter "Name=${{ matrix.client }}" --logger "console;verbosity=detailed"
+          --logger "trx;LogFileName=${{ matrix.client }}.trx" --results-directory artifacts/interop
+          -- RunConfiguration.TreatNoTestsAsError=true
+      - name: Retain client trace and results
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: interop-${{ matrix.client }}
+          path: artifacts/interop/*.trx
+          if-no-files-found: error
+
   build:
     name: Build, test and pack
     runs-on: windows-latest

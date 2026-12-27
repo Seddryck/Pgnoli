@@ -1,0 +1,57 @@
+# Real-client interoperability
+
+Each test opens one unencrypted connection to an ephemeral IPv4 loopback port.
+The server uses the public Pgnoli parser and serializers. It accepts only the
+fixture commands and needs no PostgreSQL installation or database credentials.
+The 30-second limit covers startup, client execution and shutdown.
+
+## Scenario matrix
+
+| Scenario | Npgsql 10.0.3 | psql 17.6 | pgJDBC 42.7.8 | Psycopg 3.2.10 |
+| --- | --- | --- | --- | --- |
+| Startup, server version, readiness, repeated requests and Terminate | Yes | Yes | Yes | Yes |
+| Simple Query | Unsupported by this driver API | Yes | Yes | Yes |
+| Parameterized Parse, Bind and Execute | Yes | `\bind` | Prepared twice | Yes |
+| Text rows, Unicode, NULL, empty string and exact decimals | Yes | Yes | Yes | Yes |
+| Binary results | All columns | Unsupported by psql | Integer and decimal on reuse | All columns |
+| Empty result | Extended | Simple | Simple | Simple |
+| BEGIN, COMMIT, BEGIN, ROLLBACK and ready states | Yes | Yes | Yes | Yes |
+| ERROR 22012, Sync, ready and successful SELECT 42 | Yes | Yes | Yes | Yes |
+| Division by zero in a transaction, then SELECT rejected with 25P02 | Extended | Simple | Simple | Extended then simple |
+| End failed transaction and retry SELECT successfully | ROLLBACK | ROLLBACK | ROLLBACK | COMMIT returns ROLLBACK |
+
+After an error inside a transaction, Sync restores extended query processing
+while ReadyForQuery still reports a failed transaction (`E`). The next query
+fails until the client ends the transaction. An error outside a transaction
+leaves the connection idle (`I`).
+
+Npgsql disables catalog loading and requests unknown result types for its text
+read. pgJDBC uses `extendedForPrepared` and assumes the fixture server version
+at startup to avoid session setup SQL. Its first prepared execution learns
+the column types. The second keeps the label in text. psql uses verbose
+errors and a distinct NULL marker. Psycopg uses autocommit and explicit
+transaction commands. Missing tools or wrong versions fail the selected test.
+
+## Run one client
+
+Use the .NET 11 SDK and .NET 10 runtime from the repository root. This project
+is outside the solution so the existing suites need no external clients.
+Only install the tools for the selected test.
+
+| Client | Prerequisite | Command |
+| --- | --- | --- |
+| Npgsql | Restored by NuGet | `dotnet test Pgnoli.InteropTests --filter Name=Npgsql` |
+| psql | Put psql 17.6 on PATH | `dotnet test Pgnoli.InteropTests --filter Name=Psql` |
+| pgJDBC | JDK 17+ on PATH and `PGJDBC_JAR` set to the absolute path of [postgresql-42.7.8.jar](https://repo.maven.apache.org/maven2/org/postgresql/postgresql/42.7.8/postgresql-42.7.8.jar) | `dotnet test Pgnoli.InteropTests --filter Name=PgJdbc` |
+| Psycopg | In a Python 3.12 or 3.13 environment run `python -m pip install "psycopg[binary]==3.2.10"` | `dotnet test Pgnoli.InteropTests --filter Name=Psycopg` |
+
+Append `--logger "console;verbosity=detailed"` to see versions and the message
+sequence. Lines starting with `>` come from the client and `<` from the server.
+The trace includes SQL, result formats in column order and ready states.
+CI retains each trace in the corresponding `interop-<client>` TRX artifact.
+
+To add a scenario, pass a session responder and client delegate to
+`LoopbackServer.RunAsync`. The transport owns the listener, incremental parsing
+(up to 64 KiB per incoming frame), cancellation and termination. The responder
+owns the per-connection state. The sample queries are deterministic fixtures
+and implement no general SQL evaluation.
