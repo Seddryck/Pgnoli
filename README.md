@@ -1,4 +1,7 @@
 # Pgnoli
+
+[Developer guide](https://seddryck.github.io/Pgnoli/)
+
 Pgnoli is a .NET implementation of the PostgreSQL wire protocol v3. 
 It gives you some traits to implement your own PostgreSQL compatible servers (and client if there is case [Npgsql](https://github.com/Npgsql/Npgsql) does not fit).
 

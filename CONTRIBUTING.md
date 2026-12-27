@@ -59,6 +59,23 @@ for this repository, complete these steps in order.
 4. After the next qualifying push to `main`, check **Publish to NuGet** in the run
    and confirm the GitVersion version appears on [nuget.org](https://www.nuget.org/packages/Pgnoli/).
 
+## Preview and publish the site
+
+Use Python 3.11+ and the .NET 8 SDK or newer with the .NET 8 runtime.
+From the repository root run `dotnet tool restore`, then
+`python -m unittest discover -s build` and `python build/site_build.py --serve`.
+Open [the project preview](http://localhost:8080/Pgnoli/). Omit `--serve` for CI.
+Edit `docs` and its table of contents. The disposable copy and HTML live under
+`artifacts/site`. The build treats DocFX warnings and broken project links as failures.
+
+After a successful preview, select **Settings → Pages → Source → GitHub Actions**
+and restrict the `github-pages` environment to main. Run **Pages** on main.
+Check search, navigation, a nested reference and the old
+[design link](https://seddryck.github.io/Pgnoli/design.html#snapshot-semantics).
+A failed build leaves the last deployment intact. To roll back, revert the
+site change on main and run Pages again, or restore the original branch
+source `main:/docs` during the initial cutover.
+
 ## Making Trivial Changes
 
 ### Documentation
@@ -85,4 +102,4 @@ appropriate to start the first line of a commit with '(doc)'.
 
 * Link your pull request to an issue that is well documented.
 * Write unit tests.
-* Write the user documentation. 
+* Write the user documentation.

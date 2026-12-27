@@ -1,0 +1,43 @@
+name: Pages
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+    paths: ['docs/**', 'build/**', '.config/dotnet-tools.json', '.github/workflows/pages.yml', 'Pgnoli.ConsumerTests/**']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
+        with:
+          dotnet-version: 8.0.x
+      - run: dotnet tool restore
+      - run: python -m unittest discover -s build
+      - run: python build/site_build.py
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: artifacts/site/web/Pgnoli
+
+  deploy:
+    needs: preview
+    if: github.repository == 'Seddryck/Pgnoli' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    concurrency: github-pages
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/deploy-pages@v4
+        id: deployment

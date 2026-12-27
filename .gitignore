@@ -61,6 +61,7 @@ BenchmarkDotNet.Artifacts/
 project.lock.json
 project.fragment.lock.json
 artifacts/
+__pycache__/
 
 # StyleCop
 StyleCopReport.xml

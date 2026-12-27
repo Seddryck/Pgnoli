@@ -1,0 +1,4 @@
+- name: Server guide
+  href: index.md
+- name: Architecture
+  href: design.md
