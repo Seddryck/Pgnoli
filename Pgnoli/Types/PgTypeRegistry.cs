@@ -12,7 +12,7 @@ public sealed class PgTypeRegistry
 {
     internal static PgTypeRegistry BuiltIns { get; } = new();
 
-    private sealed record Mapping(PgType Type, Func<IDateStyle, ITypeHandler>? Text, Func<ITypeHandler>? Binary);
+    private sealed record Mapping(PgType Type, Func<IDateStyle, int, ITypeHandler>? Text, Func<int, ITypeHandler>? Binary);
     private readonly Dictionary<int, Mapping> mappings = new();
     private readonly Dictionary<Type, PgType> defaults = new();
 
@@ -33,6 +33,8 @@ public sealed class PgTypeRegistry
             () => new Binary.PayloadHandler<PgJsonb>(v => Utf8.GetBytes("\u0001" + v.Value),
                 bytes => bytes.Length > 0 && bytes[0] == 1 ? new(Utf8.GetString(bytes.AsSpan(1)))
                     : throw new InvalidDataException("Missing or unsupported jsonb version.")));
+        RegisterBits<PgBit>(1560, bits => new(bits));
+        RegisterBits<PgVarbit>(1562, bits => new(bits));
         Register<string>(new Varchar(), _ => new Text.StringTypeHandler(), () => new Binary.StringTypeHandler());
         Register<char>(new BpChar(), _ => new Text.CharTypeHandler(), () => new Binary.CharTypeHandler());
         Register<bool>(new Bool(), _ => new Text.BooleanTypeHandler(), () => new Binary.BooleanTypeHandler());
@@ -59,6 +61,21 @@ public sealed class PgTypeRegistry
             : throw new FormatException("A PostgreSQL name must fit in 63 UTF-8 bytes and contain no NUL.");
 
 
+    private void RegisterBits<T>(int oid, Func<string, T> create) where T : PgBitString
+    {
+        var type = new PgType(oid, -1, -1);
+        defaults.Add(typeof(T), type);
+        mappings.Add(oid, new Mapping(type, (_, modifier) =>
+        {
+            var codec = new BitCodec<T>(modifier, create);
+            return new Text.ValueHandler<T>(codec.Format, codec.Parse);
+        }, modifier =>
+        {
+            var codec = new BitCodec<T>(modifier, create);
+            return new Binary.PayloadHandler<T>(codec.Encode, codec.Decode);
+        }));
+    }
+
     public void Register<T>(PgType type, Func<IDateStyle, ITypeHandler>? text,
         Func<ITypeHandler>? binary, bool defaultForClr = true)
     {
@@ -67,7 +84,7 @@ public sealed class PgTypeRegistry
             throw new ArgumentException("At least one handler is required.");
         if (defaultForClr && defaults.ContainsKey(typeof(T)))
             throw new ArgumentException($"A default mapping already exists for {typeof(T)}.");
-        if (!mappings.TryAdd(type.DataTypeObjectId, new Mapping(type, text, binary)))
+        if (!mappings.TryAdd(type.DataTypeObjectId, new Mapping(type, text is null ? null : (style, _) => text(style), binary is null ? null : _ => binary())))
             throw new ArgumentException($"OID {type.DataTypeObjectId} is already registered.", nameof(type));
         if (defaultForClr)
             defaults.Add(typeof(T), type);
@@ -90,13 +107,13 @@ public sealed class PgTypeRegistry
             ? type : new PgType(oid, size, modifier);
     }
 
-    internal ITypeHandler Resolve(int oid, EncodingFormat format, IDateStyle style)
+    internal ITypeHandler Resolve(int oid, EncodingFormat format, IDateStyle style, int modifier = -1)
     {
         var mapping = Lookup(oid);
         return format switch
         {
-            EncodingFormat.Text when mapping.Text != null => mapping.Text(style),
-            EncodingFormat.Binary when mapping.Binary != null => mapping.Binary(),
+            EncodingFormat.Text when mapping.Text != null => mapping.Text(style, modifier),
+            EncodingFormat.Binary when mapping.Binary != null => mapping.Binary(modifier),
             _ => throw new NotSupportedException($"OID {oid} does not support format {format}.")
         };
     }
