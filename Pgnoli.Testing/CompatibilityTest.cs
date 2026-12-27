@@ -83,7 +83,7 @@ public sealed class CompatibilityTest : IMessageContext
             if (code == "R")
                 code += "/" + bytes[8];
             result.Add(new { name = type.Name, symbol = type.FullName, direction, code, hex,
-                parse = direction == "Frontend" ? "public" : "internal",
+                parse = "public",
                 write = "public", evidence = "wire fixture" });
         }
         return result.ToArray();

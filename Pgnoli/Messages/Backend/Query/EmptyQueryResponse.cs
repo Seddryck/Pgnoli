@@ -4,7 +4,7 @@ public sealed class EmptyQueryResponse : CodeMessage
 {
     public const char Code = 'I';
 
-    internal EmptyQueryResponse(byte[] bytes)
+    internal EmptyQueryResponse(ReadOnlySpan<byte> bytes)
         : base(Code, bytes) { }
 
     private EmptyQueryResponse() : base(Code) { }

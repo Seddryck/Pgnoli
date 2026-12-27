@@ -13,7 +13,7 @@ namespace Pgnoli.Messages.Backend.Query
         internal ErrorResponse(ErrorResponsePayload payload)
             : base(Code) { Payload = payload; }
 
-        internal ErrorResponse(byte[] bytes)
+        internal ErrorResponse(ReadOnlySpan<byte> bytes)
             : base(Code, bytes) { }
 
         protected internal override void WritePayload(Buffer buffer)

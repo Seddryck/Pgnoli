@@ -8,7 +8,7 @@ namespace Pgnoli.Messages.Backend.Query
 
         public CommandCompletePayload Payload { get; private set; }
 
-        internal CommandComplete(byte[] bytes)
+        internal CommandComplete(ReadOnlySpan<byte> bytes)
             : base(Code, bytes) { }
 
         internal CommandComplete(CommandCompletePayload payload)

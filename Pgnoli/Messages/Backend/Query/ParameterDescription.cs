@@ -16,7 +16,7 @@ namespace Pgnoli.Messages.Backend.Query
         internal ParameterDescription(ParameterDescriptionPayload payload)
             : base(Code) { Payload = payload; }
 
-        internal ParameterDescription(byte[] bytes)
+        internal ParameterDescription(ReadOnlySpan<byte> bytes)
             : base(Code, bytes) { }
 
         protected internal override void WritePayload(Buffer buffer)

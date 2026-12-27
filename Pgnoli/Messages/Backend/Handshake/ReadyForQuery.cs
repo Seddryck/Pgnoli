@@ -13,7 +13,7 @@ namespace Pgnoli.Messages.Backend.Handshake
 
         internal ReadyForQueryPayload Payload { get; private set; }
 
-        internal ReadyForQuery(byte[] bytes)
+        internal ReadyForQuery(ReadOnlySpan<byte> bytes)
             : base(Code, bytes) { }
 
         internal ReadyForQuery(ReadyForQueryPayload payload)

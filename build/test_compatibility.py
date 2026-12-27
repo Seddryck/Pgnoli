@@ -8,18 +8,18 @@ from zipfile import ZipFile
 from bundle import ARCHIVE, FILES, digest, encode
 from compatibility import matrices, validate
 from messages import render_messages
-from api_reference import inputs, signatures, namespace_indexes, PARSE
+from api_reference import inputs, signatures, namespace_indexes, PARSE, BACKEND_PARSE
 
 
 class ImportTest(unittest.TestCase):
     def setUp(self):
         message = dict(name="Ok", direction="Backend", symbol="Pgnoli.Messages.Backend.Authentication.Ok",
-                       code="R/0", hex="520000000800000000", parse="internal", write="public", evidence="wire fixture")
+                       code="R/0", hex="520000000800000000", parse="public", write="public", evidence="wire fixture")
         ops = {"read": True, "write": True, "evidence": "round trip"}
         self.data = {
             "messages.json": [message],
             "authentication.json": [dict(method="Ok", direction="Backend", code="R/0",
-                                         parse="internal", write="public", evidence="wire fixture")],
+                                         parse="public", write="public", evidence="wire fixture")],
             "types.json": [
                 dict(name="interval", oid=1186, clr="Pgnoli.Types.PgInterval", size=16, modifier=-1,
                      isDefault=True, limitation="Calendar months preserved", text=ops, binary=ops),
@@ -73,6 +73,7 @@ class ImportTest(unittest.TestCase):
                     render_messages(root, manifest, data)
             page.write_text(entry)
             self.assertEqual(render_messages(root, manifest, data), {"Ok": "backend-ok"})
+            self.assertIn("BackendParser.Parse or TryParse", page.read_text())
 
     def test_reject_api_drift(self):
         manifest, data = validate(*self.pack())
@@ -83,10 +84,14 @@ class ImportTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "API package hash"):
                 inputs(package, manifest, data, root)
             (root / "parser.yml").write_text(f"items:\n- uid: {PARSE}\nreferences:\n- uid: other")
-            self.assertEqual(list(signatures(root)), [PARSE])
+            self.assertEqual(list(signatures(root, False)), [PARSE])
             (root / "private.yml").write_text("items:\n- uid: Pgnoli.Messages.Backend.BackendParser")
             with self.assertRaisesRegex(ValueError, "internal parser"):
-                signatures(root)
+                signatures(root, False)
+            with self.assertRaisesRegex(ValueError, "missing"):
+                signatures(root, True)
+            (root / "backend.yml").write_text(f"items:\n- uid: {BACKEND_PARSE}")
+            self.assertIn(BACKEND_PARSE, signatures(root, True))
 
     def test_namespace_breadcrumbs_without_public_types(self):
         with TemporaryDirectory() as tmp:

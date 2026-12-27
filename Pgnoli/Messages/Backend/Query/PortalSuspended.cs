@@ -4,7 +4,7 @@ public sealed class PortalSuspended : CodeMessage
 {
     public const char Code = 's';
 
-    internal PortalSuspended(byte[] bytes)
+    internal PortalSuspended(ReadOnlySpan<byte> bytes)
         : base(Code, bytes) { }
 
     private PortalSuspended() : base(Code) { }
