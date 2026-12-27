@@ -59,11 +59,15 @@ public sealed class PgTypeRegistry
             _ => new Text.ValueHandler<PgInterval>(IntervalCodec.Format, IntervalCodec.Parse),
             () => new Binary.PayloadHandler<PgInterval>(IntervalCodec.Encode, IntervalCodec.Decode, 16));
         defaults.Add(typeof(TimeSpan), new TimeSpanInterval());
-        Register<string>(new PgType(25, -1, -1), _ => new Text.StringTypeHandler(),
-            () => new Binary.StringTypeHandler(), defaultForClr: false);
+        Register<string>(new PgType(25, -1, -1), _ => new Text.ValueHandler<string>(ValidateText, ValidateText),
+            () => new Binary.PayloadHandler<string>(s => Utf8.GetBytes(ValidateText(s)),
+                bytes => ValidateText(Utf8.GetString(bytes))), defaultForClr: false);
     }
 
-    private static readonly System.Text.UTF8Encoding Utf8 = new(false, true);
+    internal static readonly System.Text.UTF8Encoding Utf8 = new(false, true);
+
+    private static string ValidateText(string value)
+        => !value.Contains('\0') ? value : throw new FormatException("PostgreSQL text cannot contain NUL.");
 
     private static string ValidateName(string value)
         => !value.Contains('\0') && Utf8.GetByteCount(value) < 64 ? value
@@ -103,7 +107,10 @@ public sealed class PgTypeRegistry
             throw new ArgumentException("At least one handler is required.");
         if (defaultForClr && defaults.ContainsKey(typeof(T)))
             throw new ArgumentException($"A default mapping already exists for {typeof(T)}.");
-        if (!mappings.TryAdd(type.DataTypeObjectId, new Mapping(type, text is null ? null : (style, _) => text(style), binary is null ? null : _ => binary())))
+        var mapping = new Mapping(type,
+            text is null ? null : (style, _) => text(style),
+            binary is null ? null : _ => binary());
+        if (!mappings.TryAdd(type.DataTypeObjectId, mapping))
             throw new ArgumentException($"OID {type.DataTypeObjectId} is already registered.", nameof(type));
         if (defaultForClr)
             defaults.Add(typeof(T), type);

@@ -9,11 +9,16 @@ namespace Pgnoli.Types.TypeHandlers.Text
 {
     internal abstract class BaseTextTypeHandler<T> : BaseTypeHandler<T>, ITypeReader<T>, ITypeWriter<T>
     {
+        private readonly Encoding encoding;
+
+        protected BaseTextTypeHandler(Encoding? encoding = null)
+            => this.encoding = encoding ?? Encoding.UTF8;
+
         public override T Read(ref Buffer buffer)
         {
             var size = buffer.ReadInt();
             var bytes = buffer.ReadBytes(size);
-            return Parse(Encoding.UTF8.GetString(bytes));
+            return Parse(encoding.GetString(bytes));
         }
 
         protected abstract T Parse(string value);
@@ -21,7 +26,7 @@ namespace Pgnoli.Types.TypeHandlers.Text
         public override void Write(T value, ref Buffer buffer)
         {
             var str = Convert(value);
-            buffer.WriteInt(Encoding.UTF8.GetByteCount(str));
+            buffer.WriteInt(encoding.GetByteCount(str));
             buffer.WriteString(str);
         }
 
