@@ -50,6 +50,25 @@ public class FieldCodecTest
     }
 
     [Test]
+    public void Bits()
+    {
+        Check(1560, new PgBit("101"), "101", "00000003A0", 3);
+        Check(1562, new PgVarbit("100000001"), "100000001", "000000098080", 10);
+        Check(1562, new PgVarbit(""), "", "00000000");
+        Reject(1562, "12");
+        Reject(1560, "10", EncodingFormat.Text, 3);
+        Reject(1562, "00000003E0", EncodingFormat.Binary, 2);
+        Reject(1560, "00000009FF", EncodingFormat.Binary);
+        Reject(1560, "FFFFFFFF", EncodingFormat.Binary);
+        foreach (var format in Enum.GetValues<EncodingFormat>())
+        {
+            var output = new Buffer(new byte[32]);
+            Assert.Throws<FormatException>(() => Handler(1560, format, 2).Write(new PgBit("1"), ref output));
+            Assert.Throws<FormatException>(() => Handler(1562, format, 2).Write(new PgVarbit("111"), ref output));
+        }
+    }
+
+    [Test]
     public void Documents()
     {
         Check(114, new PgJson("\"é\""), "\"é\"", "22C3A922");

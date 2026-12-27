@@ -40,6 +40,11 @@ public class DataRowSerializerTest
     public void DocumentRows(EncodingFormat format)
         => CheckRows(format, (114, new PgJson("null")), (3802, new PgJsonb("[]")), (142, new PgXml("<é/>")));
 
+    [TestCase(EncodingFormat.Text)]
+    [TestCase(EncodingFormat.Binary)]
+    public void BitRows(EncodingFormat format)
+        => CheckRows(format, (1560, new PgBit("01101")), (1562, new PgVarbit("")));
+
     [Test]
     public void ReusesOneHandlerPerColumnForBothDirections()
     {
