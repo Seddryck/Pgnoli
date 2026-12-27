@@ -1,4 +1,5 @@
 using Pgnoli.Messages;
+using Pgnoli.Types;
 using Pgnoli.Messages.Backend.Query;
 using Pgnoli.Options.DateStyles;
 using Pgnoli.Types.TypeHandlers;
@@ -46,6 +47,21 @@ public class FieldCodecTest
         var handler = Handler(oid, format, modifier);
         var buffer = new Buffer(Field(format == EncodingFormat.Text ? Encoding.UTF8.GetBytes(input) : Convert.FromHexString(input)));
         Assert.Catch(() => handler.Read(ref buffer));
+    }
+
+    [Test]
+    public void Documents()
+    {
+        Check(114, new PgJson("\"é\""), "\"é\"", "22C3A922");
+        Check(3802, new PgJsonb("\"é\""), "\"é\"", "0122C3A922");
+        Check(142, new PgXml("<x>é</x>"), "<x>é</x>", "3C783EC3A93C2F783E");
+        Check(142, new PgXml(""), "", "");
+        Reject(114, "");
+        Reject(3802, "{");
+        Reject(142, "<x>");
+        Reject(3802, "", EncodingFormat.Binary);
+        Reject(3802, "027B7D", EncodingFormat.Binary);
+        Reject(3802, "01", EncodingFormat.Binary);
     }
 
     [Test]

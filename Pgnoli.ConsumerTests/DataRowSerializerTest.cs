@@ -35,6 +35,11 @@ public class DataRowSerializerTest
     public void StringRows(EncodingFormat format)
         => CheckRows(format, (25, ""), (19, "café"), (17, Array.Empty<byte>()), (17, new byte[] { 0, 255 }));
 
+    [TestCase(EncodingFormat.Text)]
+    [TestCase(EncodingFormat.Binary)]
+    public void DocumentRows(EncodingFormat format)
+        => CheckRows(format, (114, new PgJson("null")), (3802, new PgJsonb("[]")), (142, new PgXml("<é/>")));
+
     [Test]
     public void ReusesOneHandlerPerColumnForBothDirections()
     {
