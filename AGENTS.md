@@ -34,6 +34,15 @@ belong in the row serializer.
   shared contract changes. Report the tests and target frameworks run, any
   skipped checks and any runtime roll-forward.
 
+## Documentation checks
+
+For changes to protocol behavior, update the corresponding reference and
+[compatibility tests](Pgnoli.Testing/CompatibilityTest.cs). Follow the
+[local archive and site checks](CONTRIBUTING.md#verify-protocol-documentation)
+and review [the extension examples](docs/extensions.md). Keep tested samples
+in the consumer project. Leave generated tables, JSON, YAML and HTML in
+`artifacts`. If a change has no documentation impact, say why in the PR.
+
 ## Issues and pull requests
 
 - Use `gh` to manage issues and pull requests. Give issues descriptive titles

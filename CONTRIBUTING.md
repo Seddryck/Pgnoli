@@ -80,8 +80,8 @@ Keep the repository variable `PGNOLI_PAGES_ENABLED` unset until the first releas
 Run **Pages** manually and inspect the preview artifact under `/Pgnoli/`. Confirm
 all four matrices name the same package and link the tag commit. Check the
 [stable archive URL](https://github.com/Seddryck/Pgnoli/releases/latest/download/pgnoli-compatibility.zip).
-Set `PGNOLI_PAGES_ENABLED=true` only after this smoke test. Successful main
-release runs refresh the site via `workflow_run`.
+Set `PGNOLI_PAGES_ENABLED=true` only after this smoke test. After a successful main
+release, CI calls the reusable Pages workflow to refresh the site.
 
 After a successful preview, select **Settings → Pages → Source → GitHub Actions**
 and restrict the `github-pages` environment to main. Run **Pages** on main.
@@ -111,6 +111,38 @@ links each region to its source. Use `dotnet test Pgnoli.ConsumerTests -f net8.0
 --filter FullyQualifiedName~QuickstartTest` for the first example. The public
 test project compiles every sample in CI. The website checks all identifiers
 without compiling the library.
+
+## Verify protocol documentation
+
+Use the [message checklist](.agents/skills/implement-message/SKILL.md) or
+[type-handler checklist](.agents/skills/implement-typehandler/SKILL.md) and
+the [extension examples](docs/extensions.md). For example, check a changed Query
+in the Frontend Q entry and a changed int4 codec under OID 23. Verify the
+corresponding row in the preview, its wire example, rejection behavior and
+any affected [session](docs/tutorials.md). Explain any lack of documentation
+impact in the PR.
+
+For an unreleased local build, start with fresh `artifacts/tests` and
+`artifacts/evidence` directories to avoid mixing runs. Use PowerShell from the
+repository root with the SDK and runtimes described above. The version below
+is a fixture. CI uses the actual GitVersion value.
+
+```powershell
+$env:PGNOLI_EVIDENCE = "$PWD/artifacts/evidence"
+dotnet build Pgnoli.sln -c Release -p:Version=1.2.3
+dotnet test Pgnoli.ConsumerTests -c Release --no-build --logger "trx;LogFilePrefix=consumer" --results-directory artifacts/tests
+dotnet test Pgnoli.Testing -c Release --no-build --logger "trx;LogFilePrefix=unit" --results-directory artifacts/tests
+dotnet pack Pgnoli -c Release --no-build -p:Version=1.2.3 -o artifacts/packages
+python build/bundle.py 1.2.3 (git rev-parse HEAD)
+Copy-Item artifacts/packages/Pgnoli.1.2.3.nupkg artifacts/compatibility/
+dotnet tool restore
+python -m unittest discover -s build
+python build/site_build.py --archive artifacts/compatibility/pgnoli-compatibility.zip --serve
+```
+
+Stop on a failed command. The site validates example references, message
+coverage, release inputs and built links before serving. Keep generated JSON,
+tables, DocFX metadata and HTML out of source control.
 
 ## Making Trivial Changes
 

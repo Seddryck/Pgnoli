@@ -9,7 +9,7 @@ description: Add or change a PostgreSQL frontend or backend message in Pgnoli an
 
 Check the [PostgreSQL message formats](https://www.postgresql.org/docs/17/protocol-message-formats.html) for the requested version and [Pgnoli’s framing rules](../../../docs/design.md#framing-and-serialization). Identify the direction, protocol phase, tag or startup discriminator, ordered fields, counts and terminators. Check for reused tags within the relevant direction. Write down at least one complete frame independently of the production encoder.
 
-For example, a frontend `Flush` has no payload. Its wire length includes the four length bytes and excludes the tag. Use these cases when adding support.
+For example, a frontend `Flush` has no payload. Its wire length includes the four length bytes and excludes the tag. Use these cases to verify dispatch and framing.
 
 | Input in hex | Expected `FrontendParser.TryParse` behavior |
 | --- | --- |
@@ -39,5 +39,21 @@ dotnet test Pgnoli.Testing -f net8.0 --filter "FullyQualifiedName~Frontend.Query
 dotnet test Pgnoli.Testing -f net8.0 --filter "FullyQualifiedName~FramingTest|FullyQualifiedName~SnapshotTest"
 dotnet test Pgnoli.ConsumerTests -f net8.0 --filter "FullyQualifiedName~StreamingTest|FullyQualifiedName~FactoryTest"
 ```
+
+## Update the reference
+
+Extend [CompatibilityTest.Frames](../../../Pgnoli.Testing/CompatibilityTest.cs)
+with a public construction and independent wire hex. Verify dispatch to the
+expected message class and test invalid input separately. For Query, follow the Q fixture
+through `FrontendParser.DecodeFrame` to the Frontend Q entry in
+[messages.md](../../../docs/messages.md). Add the direction, discriminator,
+ordered fields, sequence and public construction. Update authentication variants,
+[session examples and diagrams](../../../docs/tutorials.md) when the exchange changes.
+The archive supplies the tested bytes and operations.
+
+Run `dotnet test Pgnoli.Testing -f net8.0 --filter FullyQualifiedName~CompatibilityTest`,
+then [build an unreleased archive and check snippets and links](../../../CONTRIBUTING.md#verify-protocol-documentation).
+Inspect the generated message and authentication rows. Keep generated data
+out of commits. Explain briefly if the change has no documentation impact.
 
 Report the direction, wire example, compatibility impact, tests run and any untested paths.
