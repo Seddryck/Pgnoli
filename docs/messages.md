@@ -19,6 +19,16 @@ Format lists start with an Int16 count followed by that many Int16 codes
 (0 text, 1 binary). Zero entries mean text, one applies to all, otherwise
 match the number of values. Each hex example is a complete tested frame.
 
+{{message:Frontend 04D2162E CancelRequest Startup}}
+
+Request cancellation on a separate connection using the process ID and key
+from BackendKeyData. The host decides whether to cancel the query.
+
+**Payload**  No tag. Int32 request code 80877102, Int32 process ID, Int32
+secret key. Protocol 3.0 uses a fixed four-byte key. Total length 16.
+
+Build with `CancelRequest.Create(1, 2)` and serialize with `GetBytes()`.
+
 {{message:Frontend 04D2162F SslRequest Startup}}
 
 Ask about TLS before Startup. The host replies with a single S or N byte.
@@ -28,6 +38,14 @@ Ask about TLS before Startup. The host replies with a single S or N byte.
 Build with `SslRequest.Create()` and serialize with `GetBytes()`.
 See the [startup exchange](tutorials.md#startup-and-authentication).
 
+{{message:Frontend 04D21630 GSSENCRequest Startup}}
+
+Ask about GSSAPI encryption before Startup. The host handles the reply and transport.
+
+**Payload**  No tag. Int32 request code 80877104. Total length 8.
+
+Build with `GSSENCRequest.Create()` and serialize with `GetBytes()`.
+
 {{message:Frontend 00030000 Startup Startup}}
 
 Open a v3.0 session before authentication. The host checks protocol version, user and database.
@@ -36,6 +54,17 @@ Open a v3.0 session before authentication. The host checks protocol version, use
 
 Build with `Startup.Message("u", "d").Build()` and serialize with `GetBytes()`.
 See the [startup exchange](tutorials.md#startup-and-authentication).
+
+{{message:Backend v NegotiateProtocolVersion Startup}}
+
+Tell the client which protocol version the server supports and which startup
+options it did not recognize.
+
+**Payload**  Int32 supported version (0x00030000 for 3.0), Int32 option count,
+then one string per unrecognized option in wire order.
+
+Build with `NegotiateProtocolVersion.Message(0x00030000).WithOption("_pq.x").Build()`
+and serialize with `GetBytes()`.
 
 {{message:Backend S ParameterStatus Startup}}
 

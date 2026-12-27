@@ -27,7 +27,9 @@ public sealed class CompatibilityTest : IMessageContext
     // Complete, independent frames.
     private IEnumerable<(Message Value, string Hex)> Frames()
     {
+        yield return (CancelRequest.Create(1, 2), "0000001004D2162E0000000100000002");
         yield return (SslRequest.Create(), "0000000804D2162F");
+        yield return (GSSENCRequest.Create(), "0000000804D21630");
         yield return (Startup.Message("u", "d").Build(), "0000001B0003000075736572007500646174616261736500640000");
         yield return (Password.Create("x"), "70000000067800");
         yield return (Query.Create("SELECT 42"), "510000000E53454C45435420343200");
@@ -44,6 +46,8 @@ public sealed class CompatibilityTest : IMessageContext
         yield return (Ok.Create(), "520000000800000000");
         yield return (CleartextPassword.Create(), "520000000800000003");
         yield return (MD5Password.Create(new byte[] { 1, 2, 3, 4 }), "520000000C0000000501020304");
+        yield return (NegotiateProtocolVersion.Message(0x00030000).WithOption("_pq.x").Build(),
+            "760000001200030000000000015F70712E7800");
         yield return (BackendKeyData.Create(1, 2), "4B0000000C0000000100000002");
         yield return (ParameterStatus.Create("client_encoding", "UTF8"), "5300000019636C69656E745F656E636F64696E67005554463800");
         yield return (ReadyForQuery.Create('I'), "5A0000000549");
