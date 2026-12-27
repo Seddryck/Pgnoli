@@ -53,6 +53,9 @@ namespace Pgnoli.Testing.Messages.Backend
 
         [TestCase("", typeof(BufferEmptyException))]
         [TestCase("FF00000004", typeof(MessageUnexpectedCodeException))]
+        [TestCase("430000000E53454C454354202D3100", typeof(InvalidDataException))]
+        [TestCase("430000001E434F505920313834343637343430373337303935353136313600", typeof(InvalidDataException))]
+        [TestCase("430000000B424547494E0000", typeof(MessageNotFullyConsumedException))]
         [TestCase("52000000080000000A", typeof(MessageUnexpectedCodeException))]
         [TestCase("520000", typeof(BufferOverflowException))]
         [TestCase("52000000080000", typeof(MessageUnexpectedLengthException))]
@@ -63,6 +66,21 @@ namespace Pgnoli.Testing.Messages.Backend
         [TestCase("740000000A000000000017", typeof(MessageNotFullyConsumedException))]
         public void RejectsInvalidFrames(string hex, Type error)
             => Assert.Throws(error, () => new BackendParser(new StubContext()).Parse(Convert.FromHexString(hex)));
+
+        [TestCase("430000000A424547494E00", "BEGIN")]
+        [TestCase("430000000B434F4D4D495400", "COMMIT")]
+        [TestCase("4300000011435245415445205441424C4500", "CREATE TABLE")]
+        [TestCase("430000000D53454C454354203000", "SELECT 0")]
+        [TestCase("4300000014434F5059203231343734383336343800", "COPY 2147483648")]
+        [TestCase("430000001E434F505920313834343637343430373337303935353136313500", "COPY 18446744073709551615")]
+        public void CommandCompletePreservesTag(string hex, string label)
+        {
+            var bytes = Convert.FromHexString(hex);
+            var result = (CommandComplete)new BackendParser(new StubContext()).Parse(bytes);
+            Assert.That(result.Payload.Label, Is.EqualTo(label));
+            Assert.That(result.Read(), Is.EqualTo(bytes.Length));
+            Assert.That(MessageSerializer.Serialize(result), Is.EqualTo(bytes));
+        }
 
         [TestCase("4900000004", typeof(EmptyQueryResponse))]
         [TestCase("6E00000004", typeof(NoData))]

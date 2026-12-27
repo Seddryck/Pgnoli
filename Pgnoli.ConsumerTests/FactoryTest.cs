@@ -12,6 +12,22 @@ namespace Pgnoli.ConsumerTests;
 public class FactoryTest
 {
     [Test]
+    public void CompletionsDistinguishAbsentZeroAndLargeCounts()
+    {
+        var begin = CommandComplete.Create("BEGIN");
+        Assert.That(begin.GetBytes(), Is.EqualTo(Convert.FromHexString("430000000A424547494E00")));
+        Assert.That(begin.Payload.AffectedRows, Is.Null);
+        Assert.That(CommandComplete.Create("CREATE TABLE", 0).Payload.Label, Is.EqualTo("CREATE TABLE"));
+        Assert.That(CommandComplete.Select(0).Build().Payload.AffectedRows, Is.EqualTo(0UL));
+        var copy = CommandComplete.Create("COPY", 2147483648UL);
+        Assert.That(copy.GetBytes(), Is.EqualTo(Convert.FromHexString("4300000014434F5059203231343734383336343800")));
+        Assert.That(copy.Payload.AffectedRows, Is.EqualTo(2147483648UL));
+        Assert.Throws<OverflowException>(() => _ = copy.Payload.RowCount);
+        var (tag, count) = CommandComplete.Insert.Build().Payload;
+        Assert.That((tag, count), Is.EqualTo(("INSERT", 0)));
+    }
+
+    [Test]
     public void DirectFactoriesPreserveBuilderBytes()
     {
         Check(Flush.Create(), Flush.Message.Build());

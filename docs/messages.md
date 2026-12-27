@@ -257,7 +257,13 @@ See the [results exchange](tutorials.md#returning-result-sets).
 
 Finish a successful command after its rows. In extended flow wait for Sync before signaling readiness.
 
-**Payload**  One tag string. Pgnoli models counted commands such as SELECT 1 and INSERT 0 1.
+**Payload**  One tag string. Use `CommandComplete.Create("BEGIN")` or
+`CommandComplete.Create("CREATE TABLE")` for commands without a row count.
+The older call `Create("BEGIN", 0)` also emits just BEGIN. Counted commands
+retain their count, including SELECT 0 and INSERT 0 1. Use
+`Payload.AffectedRows` to distinguish a missing count from zero or to read
+an unsigned 64-bit count. The legacy `RowCount` returns zero for a missing
+count and throws on overflow.
 
 Build with `CommandComplete.Select(1).Build()` and serialize with `GetBytes()`.
 See the [results exchange](tutorials.md#returning-result-sets).

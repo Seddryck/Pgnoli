@@ -1,9 +1,4 @@
-using System;
-using System.Collections.Generic;
-using System.Linq;
 using System.Globalization;
-using System.Text;
-using System.Threading.Tasks;
 
 namespace Pgnoli.Messages.Backend.Query
 {
@@ -25,20 +20,44 @@ namespace Pgnoli.Messages.Backend.Query
         }
 
         protected internal override void ReadPayload(Buffer buffer)
+            => Payload = ParseLabel(buffer.ReadStringUntilNullTerminator());
+
+        private static bool RequiresCount(string tag)
+            => tag is "INSERT" or "DELETE" or "UPDATE" or "MERGE" or "SELECT" or "MOVE" or "FETCH" or "COPY";
+
+        // Only the old construction API needed a placeholder zero. An explicit wire count is always meaningful.
+        private static ulong? SuppliedCount(string tag, ulong count)
+            => count == 0 && !RequiresCount(tag) ? null : count;
+
+        private static CommandCompletePayload ParseLabel(string label)
         {
-            var label = buffer.ReadStringUntilNullTerminator();
-            var tokens = label.Split(' ');
-            // Also accept the two-token INSERT form produced by older Pgnoli writers.
-            var hasInsertOid = tokens.Length == 3 && tokens[0] == "INSERT"
-                && uint.TryParse(tokens[1], NumberStyles.None, CultureInfo.InvariantCulture, out _);
-            if ((!hasInsertOid && tokens.Length != 2)
-                || !int.TryParse(tokens[^1], NumberStyles.None, CultureInfo.InvariantCulture, out var rowCount))
-                throw new ArgumentException(nameof(buffer));
-            Payload = new CommandCompletePayload(tokens[0], rowCount);
+            ArgumentNullException.ThrowIfNull(label);
+            var split = label.LastIndexOf(' ');
+            var tag = split < 0 ? label : label[..split];
+            // Older Pgnoli releases also sent INSERT without its OID.
+            if (tag.StartsWith("INSERT ", StringComparison.Ordinal))
+            {
+                if (!uint.TryParse(tag.AsSpan(7), NumberStyles.None, CultureInfo.InvariantCulture, out _))
+                    throw new InvalidDataException("Invalid INSERT OID.");
+                tag = "INSERT";
+            }
+            if (split >= 0 && ulong.TryParse(label.AsSpan(split + 1), NumberStyles.None,
+                CultureInfo.InvariantCulture, out var count))
+                return new CommandCompletePayload(tag, count);
+            if (RequiresCount(tag))
+                throw new InvalidDataException($"Missing or invalid row count for {tag}.");
+            return new CommandCompletePayload(label, null);
         }
 
+        /// <summary>Build a completion from a full command tag, for example BEGIN or CREATE TABLE.</summary>
+        public static CommandComplete Create(string tag)
+            => MessageSerializer.Build(new CommandComplete(ParseLabel(tag)));
+
         public static CommandComplete Create(string tag, int rowCount)
-            => MessageSerializer.Build(new CommandComplete(new CommandCompletePayload(tag, rowCount)));
+            => Create(tag, checked((ulong)rowCount));
+
+        public static CommandComplete Create(string tag, ulong rowCount)
+            => MessageSerializer.Build(new CommandComplete(new CommandCompletePayload(tag, SuppliedCount(tag, rowCount))));
 
         public static CommandCompleteBuilder Insert => new ("INSERT", 0);
         public static CommandCompleteBuilder Delete(int rowCount) => new("DELETE", rowCount);
@@ -49,11 +68,39 @@ namespace Pgnoli.Messages.Backend.Query
         public static CommandCompleteBuilder Fetch(int rowCount) => new("FETCH", rowCount);
         public static CommandCompleteBuilder Copy(int rowCount) => new("COPY", rowCount);
 
-        public record struct CommandCompletePayload(string Tag, int RowCount)
+        public record struct CommandCompletePayload
         {
-            public readonly string Label => Tag == "INSERT"
-                ? FormattableString.Invariant($"INSERT 0 {RowCount}")
-                : FormattableString.Invariant($"{Tag} {RowCount}");
+            public string Tag { get; set; }
+
+            /// <summary>Null for a command without a count. Zero represents a reported count of zero.</summary>
+            public ulong? AffectedRows { readonly get; private set; }
+
+            /// <summary>Legacy count. Use AffectedRows for counts above Int32.MaxValue or absent counts.</summary>
+            public int RowCount
+            {
+                readonly get => checked((int)(AffectedRows ?? 0));
+                set => AffectedRows = SuppliedCount(Tag, checked((ulong)value));
+            }
+
+            public CommandCompletePayload(string Tag, int RowCount)
+                : this(Tag, SuppliedCount(Tag, checked((ulong)RowCount))) { }
+
+            internal CommandCompletePayload(string tag, ulong? count)
+            {
+                if (string.IsNullOrWhiteSpace(tag) || tag.Contains('\0'))
+                    throw new ArgumentException("Expected a non-empty command tag without NUL.", nameof(tag));
+                Tag = tag;
+                AffectedRows = count;
+            }
+
+            public readonly void Deconstruct(out string Tag, out int RowCount)
+                => (Tag, RowCount) = (this.Tag, this.RowCount);
+
+            public readonly string Label => AffectedRows is not ulong count ? Tag
+                : Tag == "INSERT" ? FormattableString.Invariant($"INSERT 0 {count}")
+                : FormattableString.Invariant($"{Tag} {count}");
+
+            public override readonly string ToString() => Label;
         }
 
         public class CommandCompleteBuilder : IMessageBuilder<CommandComplete>
@@ -62,7 +109,7 @@ namespace Pgnoli.Messages.Backend.Query
 
             internal CommandCompleteBuilder (string tag, int rowCount)
             {
-                Payload = Payload with { Tag = tag, RowCount = rowCount };
+                Payload = new CommandCompletePayload(tag, rowCount);
             }
 
             public CommandComplete Build() => Create(Payload.Tag, Payload.RowCount);
