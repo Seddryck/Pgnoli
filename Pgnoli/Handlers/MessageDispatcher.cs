@@ -121,7 +121,7 @@ public sealed class MessageDispatcher : IDisposable
             case ProtocolAction.Describe:
                 return await FinishAsync(step.Action, await extended.DescribeAsync(session, (Describe)request, token), token);
             case ProtocolAction.ExecutePortal:
-                return await FinishAsync(step.Action, await extended.ExecuteAsync(session, (Execute)request, token), token);
+                return await FinishAsync(step.Action, await extended.ExecuteAsync(session, (Execute)request, token), token, (Execute)request);
             default:
                 return step;
         }
@@ -149,9 +149,22 @@ public sealed class MessageDispatcher : IDisposable
             _ => frame is RowDescription or DataRow or CommandComplete or EmptyQueryResponse
         };
 
-    private async ValueTask<ProtocolTransition> FinishAsync(ProtocolAction action, QueryResult result, CancellationToken token)
+    private async ValueTask<ProtocolTransition> FinishAsync(ProtocolAction action, QueryResult result, CancellationToken token, Execute? execute = null)
     {
         token.ThrowIfCancellationRequested();
+        if (result.Producer != null)
+        {
+            if (action is not (ProtocolAction.ExecuteQuery or ProtocolAction.ExecutePortal))
+                throw new InvalidOperationException("Only Query and Execute can stream results.");
+
+            var stream = new QueryOutput(Session!, execute, output, token);
+            try { result = await result.Producer(stream, token); }
+            finally { stream.Close(); }
+            stream.CheckCompleted();
+            token.ThrowIfCancellationRequested();
+            if (result.Producer != null)
+                throw new InvalidOperationException("Expected a final query outcome.");
+        }
         ValidateResult(action, result);
         foreach (var frame in result.Frames)
             await WriteAsync(frame, token);

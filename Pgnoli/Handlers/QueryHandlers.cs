@@ -7,13 +7,19 @@ namespace Pgnoli.Handlers;
 /// <summary>Host result frames precede the protocol outcome. Include command tags for completed statements.</summary>
 public sealed class QueryResult
 {
-    internal enum Outcome { Complete, Fail, Suspend, CopyIn, CopyOut }
+    internal enum Outcome { Complete, Fail, Suspend, CopyIn, CopyOut, Stream }
     internal Outcome Kind { get; }
     internal IReadOnlyList<Message> Frames { get; }
     internal ErrorResponse? Error { get; }
 
     private QueryResult(Outcome kind, Message[] frames, ErrorResponse? error = null)
         => (Kind, Frames, Error) = (kind, frames.ToArray(), error);
+
+    internal Func<QueryOutput, CancellationToken, ValueTask<QueryResult>>? Producer { get; private init; }
+
+    /// <summary>Stream a Query or Execute, then return one final outcome to the dispatcher.</summary>
+    public static QueryResult Stream(Func<QueryOutput, CancellationToken, ValueTask<QueryResult>> producer)
+        => new(Outcome.Stream, Array.Empty<Message>()) { Producer = producer ?? throw new ArgumentNullException(nameof(producer)) };
 
     public static QueryResult Complete(params Message[] frames) => new(Outcome.Complete, frames);
     public static QueryResult Fail(ErrorResponse error, params Message[] preceding)
