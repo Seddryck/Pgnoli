@@ -131,6 +131,18 @@ public sealed class CompatibilityTest : IMessageContext
         [1562] = ("varbit", new PgVarbit("100000001"), "Maximum length when specified"),
         [1700] = ("numeric", 42.12345m, "Limited to System.Decimal range and precision"),
         [2950] = ("uuid", Guid.Parse("00112233-4455-6677-8899-aabbccddeeff"), "Canonical hyphenated text"),
+        [3904] = ("int4range", new PgRange(23, 1, null), "Explicit subtype OID 23. No normalization."),
+        [4451] = ("int4multirange", new PgMultirange(23, new[] { new PgRange(23, 1, null) }), "Explicit range OID 3904. No merging."),
+        [3906] = ("numrange", new PgRange(1700, 1.25m, null), "Explicit subtype OID 1700. No normalization."),
+        [4532] = ("nummultirange", new PgMultirange(1700, new[] { new PgRange(1700, 1.25m, null) }), "Explicit range OID 3906. No merging."),
+        [3908] = ("tsrange", new PgRange(1114, new DateTime(2000, 1, 1), null), "Explicit subtype OID 1114. No normalization."),
+        [4533] = ("tsmultirange", new PgMultirange(1114, new[] { new PgRange(1114, new DateTime(2000, 1, 1), null) }), "Explicit range OID 3908. No merging."),
+        [3910] = ("tstzrange", new PgRange(1184, new DateTimeOffset(2000, 1, 1, 12, 0, 0, TimeSpan.Zero), null), "Explicit subtype OID 1184. No normalization."),
+        [4534] = ("tstzmultirange", new PgMultirange(1184, new[] { new PgRange(1184, new DateTimeOffset(2000, 1, 1, 12, 0, 0, TimeSpan.Zero), null) }), "Explicit range OID 3910. No merging."),
+        [3912] = ("daterange", new PgRange(1082, new DateOnly(2000, 1, 1), null), "Explicit subtype OID 1082. No normalization."),
+        [4535] = ("datemultirange", new PgMultirange(1082, new[] { new PgRange(1082, new DateOnly(2000, 1, 1), null) }), "Explicit range OID 3912. No merging."),
+        [3926] = ("int8range", new PgRange(20, 1L, null), "Explicit subtype OID 20. No normalization."),
+        [4536] = ("int8multirange", new PgMultirange(20, new[] { new PgRange(20, 1L, null) }), "Explicit range OID 3926. No merging."),
         [3802] = ("jsonb", new PgJsonb("{\"n\":42}"), "Binary version 1"),
     };
 
@@ -176,7 +188,7 @@ public sealed class CompatibilityTest : IMessageContext
         }
         return new { oid, name, clr = mapping.Clr.FullName, size = mapping.Type.DataTypeSize,
             modifier = mapping.Type.TypeModifier, limitation,
-            isDefault = array is null && TypeHandlerFactory.Registry.GetDefault(mapping.Clr).DataTypeObjectId == oid,
+            isDefault = mapping.Type is not (PgArrayType or PgRangeType or PgMultirangeType) && TypeHandlerFactory.Registry.GetDefault(mapping.Clr).DataTypeObjectId == oid,
             text = Probe(EncodingFormat.Text, mapping.Text != null),
             binary = Probe(EncodingFormat.Binary, mapping.Binary != null) };
     }

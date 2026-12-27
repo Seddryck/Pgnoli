@@ -126,6 +126,13 @@ public class DataRowSerializerTest
 
     [TestCase(EncodingFormat.Text)]
     [TestCase(EncodingFormat.Binary)]
+    public void RangeRows(EncodingFormat format)
+        => CheckRows(format, (3904, PgRange.Empty(23)), (3904, new PgRange(23, null, null)),
+            (4451, new PgMultirange(23, Array.Empty<PgRange>())),
+            (4451, new PgMultirange(23, new[] { new PgRange(23, 1, 4), new PgRange(23, 7, null) })));
+
+    [TestCase(EncodingFormat.Text)]
+    [TestCase(EncodingFormat.Binary)]
     public void UuidRows(EncodingFormat format) => CheckRows(format, (2950, Guid.NewGuid()));
 
     [TestCase(EncodingFormat.Text)]

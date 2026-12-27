@@ -75,6 +75,7 @@ public class RegistryTest
     {
         var factory = new TypeHandlerFactory(new IsoYMD());
         foreach (var oid in new[] { 16, 18, 20, 21, 23, 25, 700, 701, 1042, 1043, 1082, 1083, 1114, 1184, 1186, 1266, 1700, 2950, 17, 19, 114, 142, 3802, 1560, 1562, 650, 774, 829, 869,
+            3904, 4451, 3906, 4532, 3908, 4533, 3910, 4534, 3912, 4535, 3926, 4536,
             1000, 1001, 1002, 1003, 1016, 1005, 1007, 1009, 199, 143, 651, 1021, 1022, 775,
             1040, 1041, 1015, 1182, 1183, 1115, 1185, 1187, 1270, 1561, 1563, 1231, 2951, 3807 })
         {
@@ -83,6 +84,29 @@ public class RegistryTest
             field.FormatCode = EncodingFormat.Text;
             Assert.That(factory.Instantiate(field), Is.Not.Null);
         }
+    }
+
+    [Test]
+    public void CustomRangesInheritSubtypeFormats()
+    {
+        var registry = new PgTypeRegistry();
+        Assert.Throws<InvalidCastException>(() => registry.GetDefault(typeof(PgRange)));
+        Assert.Throws<InvalidCastException>(() => registry.GetDefault(typeof(PgMultirange)));
+        Assert.Throws<KeyNotFoundException>(() => registry.RegisterRange(50001, 50000));
+        Assert.Throws<ArgumentException>(() => registry.RegisterMultirange(50002, 23));
+        registry.Register<Code>(new PgType(50000, 4, -1), null, () => new CodeHandler());
+        var range = registry.RegisterRange(50001, 50000);
+        var multi = registry.RegisterMultirange(50002, 50001);
+        Assert.That(multi.RangeType.Subtype, Is.SameAs(registry.GetTypeByOid(50000)));
+        Assert.Throws<ArgumentException>(() => registry.RegisterRange(50001, 23));
+        var factory = new TypeHandlerFactory(new IsoYMD(), registry);
+        var field = new FieldDescription("codes", 0, 0, multi, EncodingFormat.Text);
+        Assert.Throws<NotSupportedException>(() => factory.Instantiate(field));
+        field.FormatCode = EncodingFormat.Binary;
+        var rows = new DataRowSerializer(new[] { field }, factory);
+        var value = new PgMultirange(50000, new[] { new PgRange(50000, null, new Code(42)) });
+        Assert.That(rows.Read(rows.Build(value).GetBytes()).Payload.Values.Single(), Is.EqualTo(value));
+        Assert.Throws<InvalidCastException>(() => rows.Build(new PgMultirange(23, Array.Empty<PgRange>())));
     }
 
     [Test]
