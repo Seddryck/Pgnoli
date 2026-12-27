@@ -46,8 +46,9 @@ enabled. If you are building from source, see [Contributing](contributing.md).
 2. [Establish a connection](tutorials.md) and inspect the startup settings.
 3. [Process queries](queries.md) and let the client choose the number.
 4. [Return results](results.md) with two columns and missing values.
-5. [Work with data](types.md) and compare text with binary.
-6. [Work with the wire](concepts.md) and read the conversation in both directions.
+5. [Drive the connection](protocol.md) and let Pgnoli handle synchronization.
+6. [Work with data](types.md) and compare text with binary.
+7. [Work with the wire](concepts.md) and read the conversation in both directions.
 
 Use the [examples](examples.md) to pick up at a particular step or check
 [protocol support](compatibility.md) for a specific package.

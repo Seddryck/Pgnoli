@@ -6,12 +6,21 @@
   href: tutorials.md
 - name: Processing queries
   href: queries.md
-- name: Driving a connection
-  href: protocol.md
 - name: Returning results
   href: results.md
+- name: Driving a connection
+  href: protocol.md
 - name: Working with data
   href: types.md
+  items:
+  - name: Character types and encoding
+    href: characters.md
+  - name: Numeric precision
+    href: numeric.md
+  - name: Dates, times and intervals
+    href: temporal.md
+  - name: Arrays and dimensions
+    href: arrays.md
 - name: Working with the wire
   href: concepts.md
 - name: Examples
