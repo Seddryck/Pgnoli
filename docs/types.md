@@ -77,7 +77,7 @@ Reuse the serializer for the same ordered fields, formats, registry and
 DateStyle. Create another when any of those change. Send the matching
 [RowDescription](messages.md#backend-rowdescription) first. See the
 [batch example](tutorials.md#returning-result-sets) and
-[registration rules](design.md#type-registration).
+[registration rules](design.md#type-registration). Try a [custom binary handler](extensions.md#a-private-binary-type).
 
 ## Preserve calendar months in a binary row
 

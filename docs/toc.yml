@@ -10,6 +10,8 @@
   href: messages.md
 - name: Type system
   href: types.md
+- name: Extensibility
+  href: extensions.md
 - name: Architecture
   href: design.md
 - name: Compatibility
