@@ -186,7 +186,7 @@ jobs:
 
       - name: Pack the tested binaries and symbols
         run: >-
-          dotnet pack Pgnoli -c Release --no-build --include-symbols
+          dotnet pack Pgnoli.sln -c Release --no-build --include-symbols
           -p:Version=$env:PACKAGE_VERSION -o artifacts/packages
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

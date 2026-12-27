@@ -40,12 +40,18 @@ internal readonly ref struct MessageReader
         frameLength = 0;
         if (source.Length < prefix + sizeof(int))
             return false;
+        var total = GetFrameLength(prefix);
+        if (total > source.Length)
+            return false;
+        frameLength = total;
+        return true;
+    }
+
+    internal int GetFrameLength(int prefix)
+    {
         int length = BinaryPrimitives.ReadInt32BigEndian(source[prefix..]);
         if (length < sizeof(int) || length > int.MaxValue - prefix)
             throw new MessageUnexpectedLengthException(typeof(Message), length, source.Length - prefix);
-        if (length > source.Length - prefix)
-            return false;
-        frameLength = length + prefix;
-        return true;
+        return length + prefix;
     }
 }

@@ -1,0 +1,63 @@
+using System.IO.Pipelines;
+using Pgnoli.Messages;
+using Pgnoli.Messages.Frontend;
+
+namespace Pgnoli.Server;
+
+/// <summary>Reads owned frontend snapshots from a caller-owned pipe, one operation at a time.</summary>
+public sealed class FrontendMessageReader
+{
+    private readonly FrontendParser parser = new();
+    private readonly PipeReader input;
+    private readonly int maxFrameBytes;
+    private long examinedBytes;
+
+    public FrontendMessageReader(PipeReader input, int maxFrameBytes = 16 * 1024 * 1024)
+    {
+        this.input = input ?? throw new ArgumentNullException(nameof(input));
+        if (maxFrameBytes < sizeof(int))
+            throw new ArgumentOutOfRangeException(nameof(maxFrameBytes));
+        this.maxFrameBytes = maxFrameBytes;
+    }
+
+    /// <summary>Returns null at clean EOF. Close the connection on malformed or truncated input.</summary>
+    public async ValueTask<Message?> ReadAsync(CancellationToken cancellationToken = default)
+    {
+        while (true)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var result = await input.ReadAsync(cancellationToken).ConfigureAwait(false);
+            var buffer = result.Buffer;
+            var consumed = buffer.Start;
+            var examined = buffer.End;
+            try
+            {
+                if (result.IsCanceled)
+                {
+                    // Preserve the previous examined position so new bytes are available on retry.
+                    examined = buffer.GetPosition(examinedBytes);
+                    throw new OperationCanceledException(cancellationToken);
+                }
+
+                if (parser.TryParse(buffer, out var message, out int count, maxFrameBytes))
+                {
+                    consumed = examined = buffer.GetPosition(count);
+                    examinedBytes = 0;
+                    return message;
+                }
+
+                examinedBytes = buffer.Length;
+                if (result.IsCompleted)
+                {
+                    if (buffer.IsEmpty)
+                        return null;
+                    throw new EndOfStreamException($"Incomplete frontend frame ({buffer.Length} bytes).");
+                }
+            }
+            finally
+            {
+                input.AdvanceTo(consumed, examined);
+            }
+        }
+    }
+}

@@ -82,6 +82,14 @@ public sealed class CompatibilityTest : IMessageContext
                 : new BackendParser(this).Parse(bytes);
             Assert.That(parsed.GetType(), Is.EqualTo(type));
             Assert.That(MessageSerializer.Serialize(parsed), Is.EqualTo(bytes));
+            if (direction == "Frontend")
+            {
+                var sequence = new System.Buffers.ReadOnlySequence<byte>(bytes);
+                Assert.That(new FrontendParser().TryParse(sequence, out var snapshot, out var consumed), Is.True);
+                Assert.That(consumed, Is.EqualTo(bytes.Length));
+                Assert.That(snapshot, Is.TypeOf(type));
+                Assert.That(MessageSerializer.Serialize(snapshot!), Is.EqualTo(bytes));
+            }
 
             string code = value is CodeMessage tagged ? tagged.MessageType.ToString() : hex.Substring(8, 8);
             if (code == "R")
