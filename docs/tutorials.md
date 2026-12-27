@@ -27,6 +27,31 @@ challenge and password travel only when the host requires that exchange.
 Expect `Startup Ok ParameterStatus ReadyForQuery`. Keep the same parser and output
 list for the following commands. Each ReadyForQuery here carries idle status.
 
+## Connection lifetime
+
+Create one optional `SessionContext` per authenticated connection and process
+messages in order. Dispose it on disconnect. The host owns the socket, SQL,
+cursors and transaction storage. Existing parsers and builders also work
+independently. If negotiation lowered the requested 3.x version, pass the
+agreed minor version as `negotiatedMinor`.
+
+`StartupParameters` retains the original options. The context accepts UTF8,
+defaults to ISO, YMD and supports postgres IntervalStyle. Unsupported values
+for those settings throw `NotSupportedException`. Other options require host
+validation. Supply a configured `registry` at construction or use the session's
+default registry. After a successful DateStyle change call `SetDateStyle`.
+Call `UseRows` for each result and reuse the returned serializer within the
+batch. The context checks the ordered fields, formats and settings before
+reusing a serializer. Previously returned serializers retain their settings.
+
+Call `ReportTransaction` with `TransactionStatus.InTransaction` after BEGIN,
+`FailedTransaction` after a transaction abort, and `Idle` after COMMIT or
+ROLLBACK ends the transaction. `Ready()` maps those states to T, E and I.
+For an extended error call `ReportExtendedError()` separately. While
+`AwaitingSync`, discard requests until Sync, then call `Sync()` and send
+`Ready()`. A failed block still requires rollback. The host decides which
+SQL commands can run in that state.
+
 ## Simple query
 
 Route the recognized SQL to a constant. Send a schema, then one row per result
@@ -49,9 +74,19 @@ and ReadyForQuery. A SELECT that returns zero rows still has a schema and a comp
 
 Keep the prepared SQL and its OIDs under the statement name. Bind associates
 a portal with that statement, its parameter values and requested output formats.
-In a real session, key both collections by their names and release them at Close
-or the appropriate session or transaction boundary. This example keeps just one
-of each in local variables.
+Call `Prepare` after successful analysis, optionally passing all inferred
+parameter OIDs as `resolvedParameterTypes` for exact Bind count checks.
+`BindPortal` retains the immutable Bind payload. The receive buffer can be
+reused immediately after parsing. Returned parameter bytes are copies.
+
+Use the empty name for unnamed objects. Parse replaces the unnamed statement,
+Bind replaces the unnamed portal and `BeginSimpleQuery()` invalidates both.
+Duplicate named destinations throw `InvalidOperationException` and missing
+lookups throw `KeyNotFoundException`. Pass Close to `session.Close` even for
+unknown names. Closing a statement also closes its dependent portals.
+Transaction end clears portals, including at Sync outside an explicit block.
+Named statements survive until Close or disconnect. Drop host references to
+snapshots and release associated cursors at the same boundaries.
 
 Format count zero means text, one means a shared format, otherwise supply one
 per value. A parameter length of -1 is SQL NULL. The host converts text 42 to
@@ -63,7 +98,8 @@ in place of RowDescription. Only a statement description includes parameter OIDs
 
 This Execute requests all rows. When a positive row limit leaves rows pending,
 send [PortalSuspended](messages-matrix.md#backend-portalsuspended) and keep the
-portal position for the next Execute. Send CommandComplete when execution
+portal position for the next Execute. Call `SuspendPortal(name)` and use
+`BeginExecute(name)` to resume the same binding. Send CommandComplete when execution
 finishes. A [Flush](messages-matrix.md#frontend-flush) asks the host to deliver
 buffered output immediately. It has no response of its own and leaves the
 extended cycle open until Sync.

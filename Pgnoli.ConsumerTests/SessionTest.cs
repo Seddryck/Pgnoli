@@ -4,8 +4,6 @@ using Pgnoli.Messages.Backend.Handshake;
 using Pgnoli.Messages.Backend.Query;
 using Pgnoli.Messages.Frontend;
 using Pgnoli.Messages.Frontend.Query;
-using Pgnoli.Options.DateStyles;
-using Pgnoli.Types.TypeHandlers;
 // sample:session-imports
 using Pgnoli.Messages.Backend.Authentication;
 using Pgnoli.Messages.Frontend.Handshake;
@@ -34,31 +32,32 @@ public class SessionTest
             trace.Add(message.GetType().Name);
             output.Add(message.GetBytes());
         }
-        void Finish()
-        {
-            Send(ReadyForQuery.Create('I'));
-            Console.WriteLine(string.Join(" ", trace));
-            trace.Clear();
-        }
-
         var startup = (Startup)Receive(Convert.FromHexString(
             "0000001B0003000075736572007500646174616261736500640000"));
         // Only this in-memory fixture is trusted. A real host authenticates the peer.
         if (startup.Payload.Options["user"] != "u" || startup.Payload.Options["database"] != "d")
             throw new InvalidOperationException();
+        using var session = new SessionContext(startup);
+        void Finish()
+        {
+            Send(session.Ready());
+            Console.WriteLine(string.Join(" ", trace));
+            trace.Clear();
+        }
+
         Send(Ok.Create());
-        Send(ParameterStatus.ClientEncoding("UTF8").Build());
+        Send(ParameterStatus.ClientEncoding(session.ClientEncoding).Build());
         Finish();
         // end-sample
         Assert.That(output.Select(b => (char)b[0]), Is.EqualTo("RSZ".ToCharArray()));
 
         // sample:simple
-        var handlers = new TypeHandlerFactory(new DateStyleFactory().Instantiate("ISO, YMD"));
         var schema = RowDescription.Message.With<int>("n", EncodingFormat.Text).Build();
-        var rows = new DataRowSerializer(schema.Payload.Fields, handlers);
+        var rows = session.UseRows(schema.Payload.Fields);
         void Simple(byte[] input)
         {
             var query = (Query)Receive(input);
+            session.BeginSimpleQuery();
             if (query.Payload.Sql == "SELECT 42")
             {
                 Send(schema);
@@ -76,17 +75,18 @@ public class SessionTest
         Assert.That(rows.Read(output[4]).Payload.Values.Single(), Is.EqualTo(42));
         Assert.That(output.Skip(3).Select(b => (char)b[0]), Is.EqualTo("TDCZEZ".ToCharArray()));
 
-        var binaryRows = RunExtendedQuery(Receive, Send, Finish, handlers);
+        var binaryRows = RunExtendedQuery(Receive, Send, Finish, session);
         Assert.That(output.Skip(9).Select(b => (char)b[0]), Is.EqualTo("12TDCZ".ToCharArray()));
         Assert.That(output[12], Is.EqualTo(Convert.FromHexString("440000000E0001000000040000002A")));
         Assert.That(binaryRows.Read(output[12]).Payload.Values.Single(), Is.EqualTo(42));
 
         // sample:result-set
         var list = (Query)Receive(Query.Create("SELECT n, label").GetBytes());
+        session.BeginSimpleQuery();
         if (list.Payload.Sql != "SELECT n, label") throw new InvalidDataException();
         var fields = RowDescription.Message.With<int>("n", EncodingFormat.Text)
             .With<string>("label", EncodingFormat.Text).Build();
-        var batch = new DataRowSerializer(fields.Payload.Fields, handlers);
+        var batch = session.UseRows(fields.Payload.Fields);
         string?[] labels = { "answer", null, "" };
         Send(fields);
         for (int i = 0; i < labels.Length; i++)
@@ -101,40 +101,46 @@ public class SessionTest
     }
 
     private static DataRowSerializer RunExtendedQuery(Func<byte[], Message> Receive,
-        Action<Message> Send, Action Finish, TypeHandlerFactory handlers)
+        Action<Message> Send, Action Finish, SessionContext session)
     {
         // sample:extended
         var statement = (Parse)Receive(Parse.Sql("SELECT $1").Named("s")
             .WithParameterType(23).Build().GetBytes());
         if (statement.Payload.Sql != "SELECT $1" || statement.Payload.ParameterTypes.Single() != 23)
             throw new InvalidDataException();
+        session.Prepare(statement, new[] { FieldDescription.Int("n", EncodingFormat.Text) });
         Send(ParseComplete.Create());
 
-        var portal = (Bind)Receive(Bind.Portal("p", "s")
+        var bind = (Bind)Receive(Bind.Portal("p", "s")
             .WithParameter(EncodingFormat.Text, System.Text.Encoding.UTF8.GetBytes("42"))
             .WithAllResultsAsBinary().Build().GetBytes());
-        var parameter = portal.Payload.Parameters.Single();
-        if (portal.Payload.Source != statement.Payload.Name || parameter.EncodingFormat != EncodingFormat.Text)
+        var portal = session.BindPortal(bind);
+        var parameter = portal.Binding.Parameters.Single();
+        if (parameter.EncodingFormat != EncodingFormat.Text)
             throw new InvalidDataException();
         object? value = parameter.Value is byte[] bytes
             ? int.Parse(System.Text.Encoding.UTF8.GetString(bytes), System.Globalization.CultureInfo.InvariantCulture)
             : null;
-        var format = portal.Payload.ResultsFormat.GetAll().Single();
-        var result = RowDescription.Message.With<int>("n", format).Build();
-        var binaryRows = new DataRowSerializer(result.Payload.Fields, handlers);
         Send(BindComplete.Create());
 
         var describe = (Describe)Receive(Describe.Portal("p").Build().GetBytes());
-        if (describe.Payload.PortalType != PortalType.Portal || describe.Payload.Name != portal.Payload.Destination)
+        if (describe.Payload.PortalType != PortalType.Portal)
             throw new InvalidDataException();
+        var result = RowDescription.Using(session.Registry)
+            .With(session.GetPortal(describe.Payload.Name).Fields.Single()).Build();
         Send(result);
         var execute = (Execute)Receive(Execute.Create("p", 0).GetBytes());
-        if (execute.Payload.Name != portal.Payload.Destination || execute.Payload.MaxRowCount != 0)
+        if (execute.Payload.MaxRowCount != 0)
             throw new InvalidDataException();
+        var active = session.BeginExecute(execute.Payload.Name);
+        var binaryRows = session.UseRows(active.Fields);
         Send(binaryRows.Build(value));
         Send(CommandComplete.Select(1).Build());
         if (Receive(Sync.Create().GetBytes()) is Sync)
+        {
+            session.Sync();
             Finish();
+        }
         // end-sample
         return binaryRows;
     }
