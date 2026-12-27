@@ -13,6 +13,20 @@ public class StreamingTest
     private readonly FrontendParser parser = new();
 
     [Test]
+    public void ParseBuilderRejectsOneMoreTypeThanFitsOnTheWire()
+    {
+        var builder = Parse.Sql("SELECT $1");
+        for (var i = 0; i < ushort.MaxValue; i++)
+            builder.WithParameterType(0);
+
+        var frame = builder.Build().GetBytes();
+        var parsed = (Parse)parser.Parse(frame, 0, out _);
+        Assert.That(parsed.Payload.ParameterCount, Is.EqualTo(65535));
+        Assert.Throws<InvalidOperationException>(() => builder.WithParameterType(23));
+        Assert.That(builder.Build().GetBytes().AsSpan().SequenceEqual(frame), Is.True);
+    }
+
+    [Test]
     public void ProcessSplitAndCoalescedInput()
     {
         // sample:receive-loop

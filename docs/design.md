@@ -5,6 +5,14 @@ for a deployed server. See [the ownership rules](#snapshot-semantics) and
 [performance notes](#reading-batched-input) when implementing the host.
 Verify your package against the [compatibility guide](compatibility.md).
 
+## Upgrading Parse parameter counts
+
+`Parse.ParsePayload.ParameterCount` now returns `int` instead of `short`.
+Recompile consumers of this property and use `int` or `var` for the count.
+The field still occupies two bytes on the wire. Values from 32,768 through
+65,535 now decode as positive counts. The count describes the supplied type
+OIDs, which can be fewer than the parameters referenced by the statement.
+
 ## Upgrading parameterized Bind exchanges
 
 The layout documented here writes four-byte parameter lengths and includes a format code when a single format applies to all parameters. Earlier Pgnoli versions used two-byte lengths and omitted that shared code. The layout is not negotiated. A mixed pair of Pgnoli versions can fail to decode a parameterized Bind.

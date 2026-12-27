@@ -122,7 +122,9 @@ See the [simple query exchange](tutorials.md#simple-query).
 
 Define a prepared statement before binding it. An empty name selects the unnamed statement.
 
-**Payload**  Statement name, SQL string, Int16 type count then Int32 OIDs. A zero OID requests inference.
+**Payload**  Statement name, SQL string, unsigned 16-bit count of supplied type
+OIDs, then the Int32 OIDs. A zero OID requests inference. The builder accepts
+up to 65,535 type hints and rejects the next one without changing the statement.
 
 Build with `Parse.Sql("SELECT $1").WithParameterType(23).Build()` and serialize with `GetBytes()`.
 See the [extended query exchange](tutorials.md#parameterized-query).

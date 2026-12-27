@@ -30,7 +30,8 @@ public sealed class CompatibilityTest : IMessageContext
         yield return (Startup.Message("u", "d").Build(), "0000001B0003000075736572007500646174616261736500640000");
         yield return (Password.Create("x"), "70000000067800");
         yield return (Query.Create("SELECT 42"), "510000000E53454C45435420343200");
-        yield return (Parse.Sql("SELECT $1").WithParameterType(23).Build(), "50000000150053454C45435420243100000100000017");
+        yield return (Parse.Sql("SELECT $1, $2").WithParameterType(23).WithParameterType(0).Build(),
+            "500000001D0053454C4543542024312C2024320000020000001700000000");
         yield return (Bind.UnnamedPortal.WithParameter(EncodingFormat.Text, new byte[] { 52, 50 }).Build(),
             "420000001400000000000100000002343200010000");
         yield return (Describe.UnnamedPortal.Build(), "44000000065000");

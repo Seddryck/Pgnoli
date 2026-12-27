@@ -64,6 +64,7 @@ public class Buffer
     }
 
     public short ReadShort() => BinaryPrimitives.ReadInt16BigEndian(Take(sizeof(short)));
+    internal ushort ReadUInt16() => BinaryPrimitives.ReadUInt16BigEndian(Take(sizeof(ushort)));
     public int ReadInt() => BinaryPrimitives.ReadInt32BigEndian(Take(sizeof(int)));
     protected T ReadNumeric<T>()
     {
@@ -148,6 +149,7 @@ public class Buffer
         => StringEncoding.GetBytes(value, Writer.Reserve(StringEncoding.GetByteCount(value)));
 
     public void WriteShort(short value) => BinaryPrimitives.WriteInt16BigEndian(Writer.Reserve(sizeof(short)), value);
+    internal void WriteUInt16(ushort value) => BinaryPrimitives.WriteUInt16BigEndian(Writer.Reserve(sizeof(ushort)), value);
     public void WriteInt(int value) => BinaryPrimitives.WriteInt32BigEndian(Writer.Reserve(sizeof(int)), value);
     internal void WriteLong(long value) => BinaryPrimitives.WriteInt64BigEndian(Writer.Reserve(sizeof(long)), value);
     public void WriteBytes(byte[] bytes) => bytes.AsSpan().CopyTo(Writer.Reserve(bytes.Length));
