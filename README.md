@@ -12,6 +12,10 @@ authentication, session state and query execution. You choose the query language
 dotnet add package Pgnoli
 ```
 
+For asynchronous reads and batched writes over .NET pipes, install
+[`Pgnoli.Server`](docs/design.md#asynchronous-message-streaming). It includes
+the core package as a dependency.
+
 [Run a local server and connect with psql](https://seddryck.github.io/Pgnoli/quickstart.html).
 Start with `SELECT 42;`, then [bind a parameter](https://seddryck.github.io/Pgnoli/queries.html)
 and [return a table from memory](https://seddryck.github.io/Pgnoli/results.html).

@@ -185,6 +185,49 @@ memory, throughput, socket costs or other threads. Owning a frame and copying
 the output still allocate. Keep pending input bounded even when most frames are small.
 See [incremental parsing](concepts.md#handle-short-reads).
 
+## Asynchronous message streaming
+
+Install `Pgnoli.Server` to use a duplex connection. The host owns the pipes,
+supplies a per-connection dispatcher and sets deadlines through cancellation.
+The [duplex consumer test](https://github.com/Seddryck/Pgnoli/blob/main/Pgnoli.ConsumerTests/AsyncStreamingTest.cs)
+shows the complete exchange.
+
+```csharp
+var reader = new FrontendMessageReader(connection.Input, maxFrameBytes: 16 * 1024 * 1024);
+IMessageOutput output = new BackendMessageWriter(connection.Output, flushThreshold: 64 * 1024);
+while (await reader.ReadAsync(token) is { } message)
+    await dispatch(message, output, token);
+```
+
+The adapters live in `Pgnoli.Server`. The dispatcher uses only
+`Pgnoli.Messages.Message` and `Pgnoli.Handlers.IMessageOutput` from the core package.
+Await one operation at a time per direction. The host decides when to stop,
+flush final responses and complete both pipe ends, including on failure.
+For example, handle frontend Flush (`4800000004`) by awaiting
+`output.FlushAsync(token)`. This sends pending replies without adding ReadyForQuery.
+Session sequencing and recovery belong to the dispatcher.
+
+For direct parsing, core `FrontendParser.TryParse(ReadOnlySequence<byte>, out message,
+out consumed, maxFrameBytes)` accepts segmented input. The optional limit defaults
+to `int.MaxValue` here and 16 MiB in the pipe reader. It includes the tag and
+length bytes. An oversized header throws `InvalidDataException` before waiting
+for the payload. Incomplete frames stay in the pipe. Only the header is copied
+while waiting. A complete split frame uses temporary pooled storage. Each
+message owns its frame after the pipe advances. Configure the producer's
+buffer and pause thresholds separately to bound queued data across frames.
+
+The reader returns null between frames at EOF and throws `EndOfStreamException`
+for a truncated frame. Malformed frames raise the usual parser exceptions.
+Close on these failures. A cancelled read consumes nothing and can be retried.
+
+`WriteAsync` queues one complete snapshot and awaits a flush once pending
+bytes reach the threshold (64 KiB by default). Allow room for one additional
+frame. Explicitly flush smaller batches before waiting for a client response.
+A pre-cancelled write queues nothing. A flush waits for pipe backpressure and
+reports peer completion with `IOException` or cancellation with
+`OperationCanceledException`. Bytes may already be visible after a failed
+or cancelled flush. Close the connection without replaying the batch.
+
 ## Construction conventions
 
 Use Create for messages whose fields can all be supplied in one call. Each call returns a fresh snapshot. No shared singleton state is exposed. Use a fluent builder for optional or repeated configuration such as parameters, fields and startup options. Existing builder entry points remain available with no removal scheduled.

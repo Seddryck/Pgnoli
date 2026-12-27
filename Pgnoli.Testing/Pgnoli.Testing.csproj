@@ -63,5 +63,6 @@
   </PropertyGroup>
 	<ItemGroup>
 		<ProjectReference Include="..\Pgnoli\Pgnoli.csproj" />
+		<ProjectReference Include="..\Pgnoli.Server\Pgnoli.Server.csproj" />
 	</ItemGroup>
 </Project>

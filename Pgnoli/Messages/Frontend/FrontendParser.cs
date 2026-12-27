@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Diagnostics.CodeAnalysis;
 
 namespace Pgnoli.Messages.Frontend;
@@ -47,6 +48,46 @@ public class FrontendParser
         consumed = result.Read();
         message = result;
         return true;
+    }
+
+    /// <summary>Reads one owned frame from segmented input. Incomplete input consumes zero bytes.</summary>
+    /// <exception cref="InvalidDataException">The header declares more than maxFrameBytes including the tag.</exception>
+    public bool TryParse(ReadOnlySequence<byte> input, [NotNullWhen(true)] out Message? message,
+        out int consumed, int maxFrameBytes = int.MaxValue)
+    {
+        message = null;
+        consumed = 0;
+        if (maxFrameBytes < sizeof(int))
+            throw new ArgumentOutOfRangeException(nameof(maxFrameBytes));
+        if (input.Length < sizeof(int))
+            return false;
+
+        Span<byte> header = stackalloc byte[sizeof(int) + 1];
+        var size = (int)Math.Min(input.Length, header.Length);
+        input.Slice(0, size).CopyTo(header);
+        int prefix = header[0] == 0 ? 0 : 1;
+        if (size < prefix + sizeof(int))
+            return false;
+        int length = new MessageReader(header[..size]).GetFrameLength(prefix);
+        if (length > maxFrameBytes)
+            throw new InvalidDataException($"Frame of {length} bytes exceeds the {maxFrameBytes} byte limit.");
+        if (input.Length < length)
+            return false;
+
+        if (input.FirstSpan.Length >= length)
+            return TryParse(input.FirstSpan[..length], out message, out consumed);
+
+        // The span decoder snapshots its input before this temporary buffer is returned.
+        var buffer = ArrayPool<byte>.Shared.Rent(length);
+        try
+        {
+            input.Slice(0, length).CopyTo(buffer);
+            return TryParse(buffer.AsSpan(0, length), out message, out consumed);
+        }
+        finally
+        {
+            ArrayPool<byte>.Shared.Return(buffer, clearArray: true);
+        }
     }
 
     protected Message Decode(byte[] bytes) => DecodeFrame(bytes);

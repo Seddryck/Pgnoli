@@ -23,12 +23,18 @@ Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "Pgnoli.Testing", "Pgnoli.Te
 EndProject
 Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "Pgnoli.ConsumerTests", "Pgnoli.ConsumerTests\Pgnoli.ConsumerTests.csproj", "{3F49E9D1-C1A4-41CF-BE28-EC2878B0CD26}"
 EndProject
+Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "Pgnoli.Server", "Pgnoli.Server\Pgnoli.Server.csproj", "{904FD3D8-3ABA-49CE-84DF-CFA328436072}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
 		Release|Any CPU = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{904FD3D8-3ABA-49CE-84DF-CFA328436072}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{904FD3D8-3ABA-49CE-84DF-CFA328436072}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{904FD3D8-3ABA-49CE-84DF-CFA328436072}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{904FD3D8-3ABA-49CE-84DF-CFA328436072}.Release|Any CPU.Build.0 = Release|Any CPU
 		{3F49E9D1-C1A4-41CF-BE28-EC2878B0CD26}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
 		{3F49E9D1-C1A4-41CF-BE28-EC2878B0CD26}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{3F49E9D1-C1A4-41CF-BE28-EC2878B0CD26}.Release|Any CPU.ActiveCfg = Release|Any CPU
