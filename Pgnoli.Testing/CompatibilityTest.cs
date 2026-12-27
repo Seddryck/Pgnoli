@@ -1,0 +1,168 @@
+using System.Net;
+using System.Net.NetworkInformation;
+using System.Reflection;
+using System.Runtime.Versioning;
+using System.Text.Json;
+using Pgnoli.Messages;
+using Pgnoli.Messages.Backend;
+using Pgnoli.Messages.Backend.Authentication;
+using Pgnoli.Messages.Backend.Handshake;
+using Pgnoli.Messages.Backend.Query;
+using Pgnoli.Messages.Frontend;
+using Pgnoli.Messages.Frontend.Authentication;
+using Pgnoli.Messages.Frontend.Handshake;
+using Pgnoli.Messages.Frontend.Query;
+using Pgnoli.Options.DateStyles;
+using Pgnoli.Types;
+using Pgnoli.Types.TypeHandlers;
+
+namespace Pgnoli.Testing;
+
+public sealed class CompatibilityTest : IMessageContext
+{
+    public FieldDescription[] FieldDescriptions { get; } = { FieldDescription.Int("n", EncodingFormat.Text) };
+    public TypeHandlerFactory TypeHandlerFactory { get; } = new(new IsoYMD());
+
+    // Complete, independent frames.
+    private IEnumerable<(Message Value, string Hex)> Frames()
+    {
+        yield return (SslRequest.Create(), "0000000804D2162F");
+        yield return (Startup.Message("u", "d").Build(), "0000001B0003000075736572007500646174616261736500640000");
+        yield return (Password.Create("x"), "70000000067800");
+        yield return (Query.Create("SELECT 42"), "510000000E53454C45435420343200");
+        yield return (Parse.Sql("SELECT $1").WithParameterType(23).Build(), "50000000150053454C45435420243100000100000017");
+        yield return (Bind.UnnamedPortal.WithParameter(EncodingFormat.Text, new byte[] { 52, 50 }).Build(),
+            "420000001400000000000100000002343200010000");
+        yield return (Describe.UnnamedPortal.Build(), "44000000065000");
+        yield return (Execute.UnnamedPortal(0).Build(), "45000000090000000000");
+        yield return (Flush.Create(), "4800000004");
+        yield return (Close.UnnamedPortal.Build(), "43000000065000");
+        yield return (Sync.Create(), "5300000004");
+        yield return (Terminate.Create(), "5800000004");
+        yield return (Ok.Create(), "520000000800000000");
+        yield return (CleartextPassword.Create(), "520000000800000003");
+        yield return (MD5Password.Create(new byte[] { 1, 2, 3, 4 }), "520000000C0000000501020304");
+        yield return (BackendKeyData.Create(1, 2), "4B0000000C0000000100000002");
+        yield return (ParameterStatus.Create("client_encoding", "UTF8"), "5300000019636C69656E745F656E636F64696E67005554463800");
+        yield return (ReadyForQuery.Create('I'), "5A0000000549");
+        yield return (EmptyQueryResponse.Create(), "4900000004");
+        yield return (ParseComplete.Create(), "3100000004");
+        yield return (BindComplete.Create(), "3200000004");
+        yield return (CloseComplete.Create(), "3300000004");
+        yield return (new ParameterDescription.ParameterDescriptionBuilder().With(23).Build(), "740000000A000100000017");
+        yield return (NoData.Create(), "6E00000004");
+        yield return (RowDescription.Message.With(FieldDescriptions[0]).Build(), "540000001A00016E00000000000000000000170004000000000000");
+        yield return (new DataRowSerializer(FieldDescriptions, TypeHandlerFactory).Build(42), "440000000C0001000000023432");
+        yield return (PortalSuspended.Create(), "7300000004");
+        yield return (CommandComplete.Select(1).Build(), "430000000D53454C454354203100");
+        yield return (ErrorResponse.Error("0A000", "x").Build(), "4500000016534572726F7200433041303030004D780000");
+    }
+
+    private object[] ProbeMessages()
+    {
+        var frames = Frames().ToArray();
+        var concrete = typeof(Message).Assembly.GetExportedTypes()
+            .Where(t => !t.IsAbstract && typeof(Message).IsAssignableFrom(t));
+        Assert.That(frames.Select(f => f.Value.GetType()), Is.EquivalentTo(concrete));
+        var result = new List<object>();
+        foreach (var (value, hex) in frames)
+        {
+            var type = value.GetType();
+            var direction = type.Namespace!.Split('.')[2];
+            var bytes = Convert.FromHexString(hex);
+            Assert.That(MessageSerializer.Serialize(value), Is.EqualTo(bytes), type.Name);
+            var parsed = direction == "Frontend"
+                ? new FrontendParser().Parse(bytes, 0, out _)
+                : new BackendParser(this).Parse(bytes);
+            Assert.That(parsed.GetType(), Is.EqualTo(type));
+            Assert.That(MessageSerializer.Serialize(parsed), Is.EqualTo(bytes));
+
+            string code = value is CodeMessage tagged ? tagged.MessageType.ToString() : hex.Substring(8, 8);
+            if (code == "R")
+                code += "/" + bytes[8];
+            result.Add(new { name = type.Name, symbol = type.FullName, direction, code, hex,
+                parse = direction == "Frontend" ? "public" : "internal",
+                write = "public", evidence = "wire fixture" });
+        }
+        return result.ToArray();
+    }
+
+    private static readonly Dictionary<int, (string Name, object Example, string Limitation)> Samples = new()
+    {
+        [16] = ("bool", true, ""),
+        [17] = ("bytea", new byte[] { 0, 92, 255 }, "Hex output, hex or escape input in text"),
+        [18] = ("char", 'x', "Single-byte internal char, not bpchar (1042)"),
+        [19] = ("name", "sample", "Up to 63 UTF-8 bytes, no NUL"),
+        [20] = ("int8", 42L, ""),
+        [21] = ("int2", (short)42, ""),
+        [23] = ("int4", 42, ""),
+        [25] = ("text", "abc", ""),
+        [114] = ("json", new PgJson("{\"n\":42}"), ""),
+        [142] = ("xml", new PgXml("<x/>"), ""),
+        [650] = ("cidr", new PgCidr(IPAddress.Parse("2001:db8::"), 32), "Host bits must be zero"),
+        [700] = ("float4", 1.5f, ""),
+        [701] = ("float8", 1.5d, ""),
+        [774] = ("macaddr8", new PgMacaddr8(PhysicalAddress.Parse("0011223344556677")), ""),
+        [829] = ("macaddr", new PgMacaddr(PhysicalAddress.Parse("00112233AABB")), ""),
+        [869] = ("inet", new PgInet(IPAddress.Parse("192.0.2.1"), 24), ""),
+        [1043] = ("varchar", "abc", ""),
+        [1082] = ("date", new DateOnly(2000, 1, 1), ""),
+        [1083] = ("time", new TimeOnly(12, 0), ""),
+        [1114] = ("timestamp", new DateTime(2000, 1, 1), ""),
+        [1184] = ("timestamptz", new DateTimeOffset(2000, 1, 1, 12, 0, 0, TimeSpan.Zero), "Original zone is not preserved in binary"),
+        [1186] = ("interval", new PgInterval(-14, 3, -1), "PgInterval preserves months. TimeSpan rejects calendar months."),
+        [1266] = ("timetz", new DateTimeOffset(2000, 1, 1, 12, 0, 0, TimeSpan.FromMinutes(330)), "Explicit offset required. Only time and offset are encoded"),
+        [1560] = ("bit", new PgBit("101"), "Exact length when specified"),
+        [1562] = ("varbit", new PgVarbit("100000001"), "Maximum length when specified"),
+        [1700] = ("numeric", 42.5m, "Limited to System.Decimal range and precision"),
+        [2950] = ("uuid", Guid.Parse("00112233-4455-6677-8899-aabbccddeeff"), "Canonical hyphenated text"),
+        [3802] = ("jsonb", new PgJsonb("{\"n\":42}"), "Binary version 1"),
+    };
+
+    private object ProbeType(PgTypeRegistry.Mapping mapping)
+    {
+        var oid = mapping.Type.DataTypeObjectId;
+        var (name, sample, limitation) = Samples[oid];
+        Assert.That(sample.GetType(), Is.EqualTo(mapping.Clr));
+        object Probe(EncodingFormat format, bool registered)
+        {
+            var field = new FieldDescription("v", 0, 0, mapping.Type, format);
+            if (!registered)
+            {
+                Assert.Throws<NotSupportedException>(() => TypeHandlerFactory.Instantiate(field));
+                return new { read = false, write = false, evidence = "rejected" };
+            }
+            var rows = new DataRowSerializer(new[] { field }, TypeHandlerFactory);
+            var bytes = rows.Build(sample).GetBytes();
+            Assert.That(rows.Read(bytes).Payload.Values.Single(), Is.EqualTo(sample), $"{oid} {format}");
+            if (oid == 1186)
+            {
+                var duration = new DataRowSerializer(new[] { FieldDescription.Interval("v", format) }, TypeHandlerFactory);
+                Assert.Throws<InvalidCastException>(() => duration.Read(bytes));
+            }
+            return new { read = true, write = true, evidence = "round trip" };
+        }
+        return new { oid, name, clr = mapping.Clr.FullName, size = mapping.Type.DataTypeSize,
+            modifier = mapping.Type.TypeModifier, limitation,
+            isDefault = TypeHandlerFactory.Registry.GetDefault(mapping.Clr).DataTypeObjectId == oid,
+            text = Probe(EncodingFormat.Text, mapping.Text != null),
+            binary = Probe(EncodingFormat.Binary, mapping.Binary != null) };
+    }
+
+    [Test]
+    public void VerifyInventory()
+    {
+        var messages = ProbeMessages();
+        var registrations = TypeHandlerFactory.Registry.Registrations.ToArray();
+        Assert.That(registrations.Select(m => m.Type.DataTypeObjectId), Is.EquivalentTo(Samples.Keys));
+        var types = registrations.Select(ProbeType).ToArray();
+        if (Environment.GetEnvironmentVariable("PGNOLI_EVIDENCE") is { } folder)
+        {
+            Directory.CreateDirectory(folder);
+            var target = typeof(CompatibilityTest).Assembly.GetCustomAttribute<TargetFrameworkAttribute>()!
+                .FrameworkName.Split('=')[1].TrimStart('v');
+            var evidence = new { messages, types, runtime = Environment.Version.Major };
+            File.WriteAllText(Path.Combine(folder, $"net{target}.json"), JsonSerializer.Serialize(evidence));
+        }
+    }
+}
