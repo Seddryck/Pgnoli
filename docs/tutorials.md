@@ -88,6 +88,7 @@ the original connection may still be busy. To support cancellation, send
 secret key with the running session. Answer accepts just one connection
 and omits this step.
 
+For a multi-connection host, [configure the shared cancellation registry](design.md#cancellation-and-protocol-negotiation).
 A cancellation arrives as a `CancelRequest` on a **second connection**.
 Intercept it before the Startup check or the state machine. Match both
 values, signal the running command if they match and close the second
