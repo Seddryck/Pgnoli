@@ -52,4 +52,6 @@ Use `ReadyForQuery.Create('I')` for fixed arguments or a fluent builder for
 optional settings or multiple fields. Each build captures a snapshot.
 `GetBytes()` returns an independent copy. Keep that copy until the asynchronous
 write completes. `MessageSerializer.Serialize` encodes the payload afresh.
+Follow the [startup handshake](tutorials.md#startup-and-authentication),
+[simple query](tutorials.md#simple-query) or [extended query](tutorials.md#parameterized-query).
 See [ownership](design.md#snapshot-semantics) and [buffer reuse](design.md#reading-batched-input).
