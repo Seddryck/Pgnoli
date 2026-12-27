@@ -186,9 +186,8 @@ execution action. Continue from the current statement without executing it
 again. Write the COPY completion, finish any remaining simple statements
 and call `Succeed()`. On CopyFail or a stream error call `Fail(error)` directly.
 
-These hooks cover sequencing. [COPY codecs](https://github.com/Seddryck/Pgnoli/issues/35),
-[export](https://github.com/Seddryck/Pgnoli/issues/39) and
-[import](https://github.com/Seddryck/Pgnoli/issues/63) are separate work.
+The [COPY messages](messages.md#copy-exchanges) provide both directions.
+The adapter handles client data, done and failure before ordinary dispatch.
 See [PostgreSQL message flow](https://www.postgresql.org/docs/current/protocol-flow.html)
 for the wire exchanges.
 

@@ -1,3 +1,5 @@
+using F = Pgnoli.Messages.Frontend.Copy;
+using B = Pgnoli.Messages.Backend.Copy;
 using System.Net;
 using System.Net.NetworkInformation;
 using System.Reflection;
@@ -41,6 +43,17 @@ public sealed class CompatibilityTest : IMessageContext
         yield return (Execute.UnnamedPortal(0).Build(), "45000000090000000000");
         yield return (Flush.Create(), "4800000004");
         yield return (Close.UnnamedPortal.Build(), "43000000065000");
+        var text = new CopyFormat(EncodingFormat.Text, EncodingFormat.Text);
+        var binary = new CopyFormat(EncodingFormat.Binary, EncodingFormat.Binary);
+        var data = new byte[] { 0, 255 };
+        yield return (F.CopyData.Message(data).Build(), "640000000600FF");
+        yield return (F.CopyDone.Message.Build(), "6300000004");
+        yield return (F.CopyFail.Message("é").Build(), "6600000007C3A900");
+        yield return (B.CopyData.Message(data).Build(), "640000000600FF");
+        yield return (B.CopyDone.Message.Build(), "6300000004");
+        yield return (B.CopyInResponse.Message(text).Build(), "47000000090000010000");
+        yield return (B.CopyOutResponse.Message(binary).Build(), "48000000090100010001");
+        yield return (B.CopyBothResponse.Message(binary).Build(), "57000000090100010001");
         yield return (Sync.Create(), "5300000004");
         yield return (Terminate.Create(), "5800000004");
         yield return (KerberosV5.Create(), "520000000800000002");
