@@ -10,6 +10,8 @@ namespace Pgnoli.Testing.Types;
 public class RegistryTest
 {
     [TestCase(typeof(char), 1042, -1)]
+    [TestCase(typeof(uint), 26, 4)]
+    [TestCase(typeof(PgMoney), 790, 8)]
     [TestCase(typeof(Guid), 2950, 16)]
     [TestCase(typeof(decimal), 1700, -1)]
     [TestCase(typeof(string), 1043, -1)]
@@ -39,6 +41,19 @@ public class RegistryTest
         }
     }
 
+    [TestCase(790, 8, -1)]
+    [TestCase(26, 4, -1)]
+    [TestCase(24, 4, -1)]
+    [TestCase(2202, 4, -1)]
+    [TestCase(2203, 4, -1)]
+    [TestCase(2204, 4, -1)]
+    [TestCase(2205, 4, -1)]
+    [TestCase(2206, 4, -1)]
+    [TestCase(3734, 4, -1)]
+    [TestCase(3769, 4, -1)]
+    [TestCase(4089, 4, -1)]
+    [TestCase(4096, 4, -1)]
+    [TestCase(4191, 4, -1)]
     [TestCase(18, 1, -1)]
     [TestCase(1042, -1, 5)]
     [TestCase(1043, -1, -1)]
@@ -75,6 +90,7 @@ public class RegistryTest
     {
         var factory = new TypeHandlerFactory(new IsoYMD());
         foreach (var oid in new[] { 16, 18, 20, 21, 23, 25, 700, 701, 1042, 1043, 1082, 1083, 1114, 1184, 1186, 1266, 1700, 2950, 17, 19, 114, 142, 3802, 1560, 1562, 650, 774, 829, 869,
+            790, 26, 24, 2202, 2203, 2204, 2205, 2206, 3734, 3769, 4089, 4096, 4191,
             600, 601, 602, 603, 604, 628, 718,
             3904, 4451, 3906, 4532, 3908, 4533, 3910, 4534, 3912, 4535, 3926, 4536,
             1000, 1001, 1002, 1003, 1016, 1005, 1007, 1009, 199, 143, 651, 1021, 1022, 775,

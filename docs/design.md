@@ -66,6 +66,9 @@ for a CLR default. For an explicit OID, pass a `FieldDescription` to `With`.
 
 | PostgreSQL type | OID | CLR value |
 | --- | ---: | --- |
+| money | 790 | `PgMoney` with signed 64-bit minor units and [C-locale text](types.md#money-and-object-identifiers) |
+| oid | 26 | `uint` with unsigned decimal text |
+| [reg* aliases](types.md#money-and-object-identifiers) | explicit | `uint` with numeric text only |
 | "char" | 18 | `char` with explicit OID, one byte |
 | bpchar | 1042 | `char` for character(1), `string` for other widths |
 | timestamptz | 1184 | `DateTimeOffset` by default |

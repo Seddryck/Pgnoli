@@ -121,6 +121,8 @@ public sealed class CompatibilityTest : IMessageContext
         return result.ToArray();
     }
 
+    private const string IdentifierLimit = "Explicit OID. Numeric uint text only. No symbolic name resolution.";
+
     private static readonly Dictionary<int, (string Name, object Example, string Limitation)> Samples = new()
     {
         [16] = ("bool", true, ""),
@@ -150,6 +152,19 @@ public sealed class CompatibilityTest : IMessageContext
         [1560] = ("bit", new PgBit("101"), "Exact length when specified"),
         [1562] = ("varbit", new PgVarbit("100000001"), "Maximum length when specified"),
         [1700] = ("numeric", 42.12345m, "Limited to System.Decimal range and precision"),
+        [790] = ("money", new PgMoney(-123456), "Signed minor units. Text requires C-locale currency with two fractional digits."),
+        [26] = ("oid", uint.MaxValue, "Unsigned 32-bit value. Decimal digits only in text."),
+        [24] = ("regproc", uint.MaxValue, IdentifierLimit),
+        [2202] = ("regprocedure", uint.MaxValue, IdentifierLimit),
+        [2203] = ("regoper", uint.MaxValue, IdentifierLimit),
+        [2204] = ("regoperator", uint.MaxValue, IdentifierLimit),
+        [2205] = ("regclass", uint.MaxValue, IdentifierLimit),
+        [2206] = ("regtype", uint.MaxValue, IdentifierLimit),
+        [3734] = ("regconfig", uint.MaxValue, IdentifierLimit),
+        [3769] = ("regdictionary", uint.MaxValue, IdentifierLimit),
+        [4089] = ("regnamespace", uint.MaxValue, IdentifierLimit),
+        [4096] = ("regrole", uint.MaxValue, IdentifierLimit),
+        [4191] = ("regcollation", uint.MaxValue, IdentifierLimit),
         [2950] = ("uuid", Guid.Parse("00112233-4455-6677-8899-aabbccddeeff"), "Canonical hyphenated text"),
         [600] = ("point", new PgPoint(1, -2), "Canonical text. Double precision."),
         [601] = ("lseg", new PgLineSegment(new PgPoint(1, -2), new PgPoint(0, 3)), "Canonical text. Double precision."),

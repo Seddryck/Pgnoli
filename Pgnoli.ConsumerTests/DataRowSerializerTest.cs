@@ -14,6 +14,26 @@ namespace Pgnoli.ConsumerTests;
 
 public class DataRowSerializerTest
 {
+    [Test]
+    public void MoneyAndIdentifiersKeepFollowingColumnAligned()
+    {
+        // sample:money-identifiers
+        var factory = new TypeHandlerFactory(new DateStyleFactory().Instantiate("ISO, YMD"));
+        var schema = RowDescription.Using(factory.Registry)
+            .With<PgMoney>("price", EncodingFormat.Text)
+            .With<uint>("id", EncodingFormat.Binary)
+            .With(new FieldDescription("relation", 0, 0, factory.Registry.GetTypeByOid(2205), EncodingFormat.Text))
+            .With<int>("quantity", EncodingFormat.Binary).Build();
+        var rows = new DataRowSerializer(schema.Payload.Fields, factory);
+        var row = rows.Build(new PgMoney(123), uint.MaxValue, 42u, 3);
+        // end-sample
+        var expected = Convert.FromHexString("440000002500040000000524312E323300000004FFFFFFFF0000000234320000000400000003");
+        Assert.That(row.GetBytes(), Is.EqualTo(expected));
+        Assert.That(rows.Read(expected).Payload.Values, Is.EqualTo(new object[] { new PgMoney(123), uint.MaxValue, 42u, 3 }));
+        var next = rows.Build(null, null, null, 4);
+        Assert.That(rows.Read(next.GetBytes()).Payload.Values, Is.EqualTo(new object?[] { null, null, null, 4 }));
+    }
+
     [TestCase(EncodingFormat.Text, "440000001C000300000002C3A9000000045C333531000000040000002A")]
     [TestCase(EncodingFormat.Binary, "4400000019000300000002C3A900000001E9000000040000002A")]
     public void CharacterFieldsKeepDistinctEncodings(EncodingFormat format, string hex)

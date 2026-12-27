@@ -1,3 +1,5 @@
+using System.Buffers.Binary;
+using System.Globalization;
 using System.Net;
 using System.Net.NetworkInformation;
 using Pgnoli.Messages;
@@ -22,6 +24,21 @@ public sealed class PgTypeRegistry
 
     public PgTypeRegistry()
     {
+        Register<PgMoney>(new PgType(790, 8, -1), _ => new Text.ValueHandler<PgMoney>(MoneyCodec.Format, MoneyCodec.Parse),
+            () => new Binary.PayloadHandler<PgMoney>(MoneyCodec.Encode, bytes => new(BinaryPrimitives.ReadInt64BigEndian(bytes)), 8));
+        RegisterIdentifier(26, defaultForClr: true);
+        RegisterIdentifier(24); // regproc
+        RegisterIdentifier(2202); // regprocedure
+        RegisterIdentifier(2203); // regoper
+        RegisterIdentifier(2204); // regoperator
+        RegisterIdentifier(2205); // regclass
+        RegisterIdentifier(2206); // regtype
+        RegisterIdentifier(3734); // regconfig
+        RegisterIdentifier(3769); // regdictionary
+        RegisterIdentifier(4089); // regnamespace
+        RegisterIdentifier(4096); // regrole
+        RegisterIdentifier(4191); // regcollation
+
         Register<Guid>(new Uuid(), _ => new Text.ValueHandler<Guid>(v => v.ToString("D"), s => Guid.ParseExact(s, "D")),
             () => new Binary.PayloadHandler<Guid>(UuidCodec.Encode, UuidCodec.Decode, 16));
         Register<byte[]>(new PgType(17, -1, -1), _ => new Text.ByteaTypeHandler(),
@@ -201,6 +218,19 @@ public sealed class PgTypeRegistry
     private static string ValidateName(string value)
         => !value.Contains('\0') && Utf8.GetByteCount(value) < 64 ? value
             : throw new FormatException("A PostgreSQL name must fit in 63 UTF-8 bytes and contain no NUL.");
+
+    private void RegisterIdentifier(int oid, bool defaultForClr = false)
+        => Register<uint>(new PgType(oid, 4, -1),
+            _ => new Text.ValueHandler<uint>(value => value.ToString(CultureInfo.InvariantCulture),
+                text => text.All(c => c is >= '0' and <= '9')
+                    ? uint.Parse(text, NumberStyles.None, CultureInfo.InvariantCulture)
+                    : throw new FormatException("Expected a numeric OID. Symbolic identifiers require catalog resolution.")),
+            () => new Binary.PayloadHandler<uint>(value =>
+            {
+                var bytes = new byte[4];
+                BinaryPrimitives.WriteUInt32BigEndian(bytes, value);
+                return bytes;
+            }, bytes => BinaryPrimitives.ReadUInt32BigEndian(bytes), 4), defaultForClr);
 
     private void RegisterGeometry<T>(int oid, short size, Func<GeometryParser, T> parse, Func<byte[], T> decode)
     {
