@@ -48,7 +48,7 @@ Build with `GSSENCRequest.Create()` and serialize with `GetBytes()`.
 
 {{message:Frontend 00030000 Startup Startup}}
 
-Open a v3.0 session before authentication. The host checks protocol version, user and database.
+Request a session before authentication. The state machine negotiates the version and the host checks user and database.
 
 **Payload**  No tag. Int16 major then minor, repeated key and value strings, final zero. Example user u, database d.
 
@@ -63,7 +63,7 @@ options it did not recognize.
 **Payload**  Int32 supported version (0x00030000 for 3.0), Int32 option count,
 then one string per unrecognized option in wire order.
 
-Build with `NegotiateProtocolVersion.Message(0x00030000).WithOption("_pq.x").Build()`
+Build with `NegotiateProtocolVersion.Message(0x00030000).WithOption("_pq_.x").Build()`
 and serialize with `GetBytes()`.
 
 {{message:Backend S ParameterStatus Startup}}

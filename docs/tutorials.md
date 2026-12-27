@@ -48,10 +48,11 @@ before calling [ProtocolStateMachine.Receive](protocol.md).
 
 ## Protocol version negotiation
 
-Inspect `startup.Payload.Major` and `Minor` before accepting the session.
+The state machine handles version selection. When driving it directly, send
+its negotiation frame before handling the authentication action.
 Suppose a client requests a newer 3.x minor version and sends an unknown
-protocol option named `_pq.example`. A host willing to continue with 3.0
-can send `NegotiateProtocolVersion.Message(0x00030000).WithOption("_pq.example").Build()`
+protocol option named `_pq_.example`. A host willing to continue with 3.0
+can send `NegotiateProtocolVersion.Message(0x00030000).WithOption("_pq_.example").Build()`
 before authentication. Include only unrecognized protocol options. If the
 host cannot continue, send a fatal error and close. Answer assumes 3.0
 throughout this guide.

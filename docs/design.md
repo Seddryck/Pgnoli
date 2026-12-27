@@ -122,6 +122,23 @@ Interval and timetz are independent of DateStyle. Timetz reads an explicit offse
 (±HH or ±HH:MM) within DateTimeOffset's range, anchors the date at 2000-01-01
 and writes only the local time and offset. DateTimeOffset still defaults to timestamptz.
 
+## Startup transport
+
+Use the stream overload of `PgConnection.RunAsync` with `PgTransportOptions`
+and a factory that receives the output and frontend reader. Dispose the
+original stream on every exit. The connection loop owns the upgraded stream
+and pipes. The factory runs only after transport selection and receives the
+reader to use for COPY. Existing pipe callers retain control of negotiation.
+
+By default the stream overload permits plaintext and answers encryption
+requests with N. Set `RequireEncryption` to reject plaintext. Supply
+`Tls` as a factory for fresh server authentication options with a certificate.
+Enable `AllowDirectTls` to accept TLS before startup with mandatory
+`postgresql` ALPN. For GSS, supply `UpgradeGssAsync` to perform the
+handshake and return a protected duplex stream. Leave the input open.
+After a refusal clients can try the other transport. A failed handshake
+ends the connection. See the [loopback TLS tests](https://github.com/Seddryck/Pgnoli/blob/main/Pgnoli.InteropTests/StartupTests.cs).
+
 ## Cancellation and protocol negotiation
 
 Pgnoli targets PostgreSQL protocol **3.0** for cancellation. Pass the
@@ -137,7 +154,7 @@ requests from SSL and Startup by code. The host handles encryption,
 authentication and the actual cancellation.
 
 For a backend reply, use
-`NegotiateProtocolVersion.Message(0x00030000).WithOption("_pq.example").Build()`.
+`NegotiateProtocolVersion.Message(0x00030000).WithOption("_pq_.example").Build()`.
 The `v` frame carries the full 32-bit version word as sent by
 [PostgreSQL](https://github.com/postgres/postgres/blob/REL_17_STABLE/src/backend/tcop/backend_startup.c),
 then a 32-bit count and that many NUL-terminated UTF-8 option names.

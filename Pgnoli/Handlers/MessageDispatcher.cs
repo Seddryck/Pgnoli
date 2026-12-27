@@ -144,6 +144,8 @@ public sealed class MessageDispatcher : IDisposable
             case ProtocolAction.Authenticate:
                 if (request is Startup login)
                 {
+                    foreach (var frame in step.Frames)
+                        await WriteAsync(frame, token);
                     var error = await startup.StartAsync(session, login, token);
                     token.ThrowIfCancellationRequested();
                     if (error != null)

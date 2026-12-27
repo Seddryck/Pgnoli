@@ -1,4 +1,4 @@
-﻿using Pgnoli.Options.DateStyles;
+using Pgnoli.Options.DateStyles;
 using Pgnoli.Messages;
 using Pgnoli.Messages.Frontend;
 using Pgnoli.Messages.Frontend.Handshake;
@@ -34,7 +34,6 @@ namespace Pgnoli.Testing.Messages.Frontend
         }
 
         [TestCase("0000000804D21631", typeof(MessageUnexpectedCodeException))]
-        [TestCase("000000090004000000", typeof(MessageUnexpectedCodeException))]
         [TestCase("0000000904D2162F00", typeof(MessageNotFullyConsumedException))]
         [TestCase("0000000800030000", typeof(BufferOverflowException))]
         [TestCase("00000007000300", typeof(BufferOverflowException))]

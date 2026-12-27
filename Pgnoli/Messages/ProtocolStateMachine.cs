@@ -92,14 +92,22 @@ public sealed class ProtocolStateMachine : IDisposable
             return Dispatch(message, ProtocolAction.NegotiateSsl);
         if (phase is Phase.Initial or Phase.Startup && message is Startup startup)
         {
-            try { Session = new SessionContext(startup); }
+            var options = startup.Payload.Options.Keys.Where(name =>
+                name.StartsWith("_pq_.", StringComparison.Ordinal)).ToArray();
+            try { Session = new SessionContext(startup, 0); }
             catch (NotSupportedException ex)
             {
                 Dispose();
                 return new(ProtocolAction.Terminate, ErrorResponse.Fatal("0A000", ex.Message).Build());
             }
             phase = Phase.Authentication;
-            return Dispatch(message, ProtocolAction.Authenticate);
+            pending = startup;
+            if (startup.Payload.Minor == 0 && options.Length == 0)
+                return new(ProtocolAction.Authenticate);
+            var negotiation = Backend.Handshake.NegotiateProtocolVersion.Message(0x00030000);
+            foreach (var option in options)
+                negotiation.WithOption(option);
+            return new(ProtocolAction.Authenticate, negotiation.Build());
         }
         if (phase == Phase.Authentication && (ExpectedResponse, message) is
             (AuthenticationResponse.Password, Password) or
