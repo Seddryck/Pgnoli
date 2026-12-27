@@ -83,7 +83,7 @@ def verify(package, backend=False):
 
         command = ["dotnet", "bin/Debug/net8.0/Example.dll"]
 
-        def server(program, extended=False, table=False):
+        def server(program, extended=False, table=False, inspect_backend=False):
             compile_program(program.replace("IPAddress.Loopback, 55432", "IPAddress.Loopback, 0"))
             with subprocess.Popen(command, cwd=root, stdout=subprocess.PIPE, text=True) as process:
                 try:
@@ -92,7 +92,7 @@ def verify(package, backend=False):
                     output, _ = process.communicate(timeout=10)
                     if process.returncode or (extended and "demo requested answer" not in output):
                         raise ValueError(f"Unexpected server output: {output}")
-                    if backend and table and "42" not in output.splitlines():
+                    if inspect_backend and "42" not in output.splitlines():
                         raise ValueError("Missing backend result")
                 finally:
                     if process.poll() is None:
@@ -101,12 +101,14 @@ def verify(package, backend=False):
         programs = answer_programs(stage)
         server(programs["static"])
         server(programs["parameter"], extended=True)
+        server(programs["machine"], extended=True, table=True)
         program = programs["table"]
         inspect, receive = blocks(stage, "concepts")
         if backend:
             program = program.replace("Send(Ok.Create());", "Inspect();\nSend(Ok.Create());") + "\n" + inspect
-        server(program, extended=True, table=True)
-        for example in [receive, *blocks(stage, "types"), *blocks(stage, "extensions")]:
+        server(program, extended=True, table=True, inspect_backend=backend)
+        for example in [receive, *blocks(stage, "types"), *blocks(stage, "characters"),
+                        *blocks(stage, "temporal"), *blocks(stage, "extensions")]:
             compile_program(example)
             subprocess.run(command, cwd=root, check=True, timeout=15)
 

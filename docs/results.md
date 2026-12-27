@@ -6,7 +6,7 @@ three apart.
 
 ## Describing a result set
 
-Replace `Simple` in [Answer](quickstart.md) with the function below. Keep
+In [Answer](quickstart.md), replace `Simple` with these two functions. Keep
 the [extended query loop](queries.md) if you added it. Both paths use the
 same connection.
 
@@ -14,6 +14,13 @@ same connection.
 void Simple(Query query)
 {
     session.BeginSimpleQuery();
+    if (!SendRows(session, query))
+        Send(ErrorResponse.Error("0A000", "Unknown query").Build());
+    Send(session.Ready());
+}
+
+bool SendRows(SessionContext session, Query query)
+{
     switch (query.Payload.Sql.Trim().TrimEnd(';'))
     {
         case "SELECT 42":
@@ -21,7 +28,7 @@ void Simple(Query query)
             Send(single);
             Send(session.UseRows(single.Payload.Fields).Build(42));
             Send(CommandComplete.Select(1).Build());
-            break;
+            return true;
 
         case "SELECT * FROM answers":
             string?[] labels = { "answer", null, "" };
@@ -33,13 +40,11 @@ void Simple(Query query)
             for (int i = 0; i < labels.Length; i++)
                 Send(rows.Build(42 + i, labels[i]));
             Send(CommandComplete.Select(labels.Length).Build());
-            break;
+            return true;
 
         default:
-            Send(ErrorResponse.Error("0A000", "Unknown query").Build());
-            break;
+            return false;
     }
-    Send(session.Ready());
 }
 ```
 
@@ -90,4 +95,4 @@ so it keeps diagnostic messages in the server console.
 
 [Check your complete Program.cs](assets/table.cs.txt).
 
-Next, [see why the same integer can occupy two or four bytes](types.md).
+Next, [let Pgnoli drive the connection](protocol.md).

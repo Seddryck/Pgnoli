@@ -72,4 +72,7 @@ def answer_programs(stage):
     extended = (extended[:extended.index("while (Receive")] + loop + "\n\n"
                 + extended[extended.index("void Simple"):] + "\n\n" + handler)
     table = extended[:extended.index("void Simple")] + simple + "\n\n" + extended[extended.index("void Send"):]
-    return {"static": first, "parameter": extended, "table": table}
+    drive, handle, _ = blocks(stage, "protocol")
+    machine = (table[:table.index("if (Receive() is not Startup")] + drive + "\n\n"
+               + table[table.index("bool SendRows"):table.index("void Extended")] + handle)
+    return {"static": first, "parameter": extended, "table": table, "machine": machine}

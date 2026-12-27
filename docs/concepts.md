@@ -23,8 +23,10 @@ known row by passing its frame to `session.UseRows(schema.Payload.Fields).Read(f
 
 Use one `BackendParser` per connection. Its `IMessageContext` supplies the current schema and type handlers. Keep the settings in sync with the connection, including `DateStyle`.
 
-Add this local function to `Program.cs` and call `Inspect();` immediately
-after creating `session`. It replays two server frames in memory.
+Use the [table program](assets/table.cs.txt) for this exercise. It creates
+`session` directly. Add this local function to `Program.cs` and call
+`Inspect();` immediately after creating `session`. It replays two server
+frames in memory.
 
 ```csharp
 void Inspect()

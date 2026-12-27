@@ -25,6 +25,28 @@ and complete a TLS handshake before reading Startup. If policy permits
 plaintext it can reply `N` and wait for Startup. Neither reply has a message
 length. Answer currently closes if the first packet is an SSL request.
 
+## GSS encryption
+
+Try changing `gssencmode=disable` to `gssencmode=prefer` in the connection
+command. A client with GSSAPI credentials may ask for encryption before
+Startup. Answer's first check accepts only Startup, so that request closes
+the connection. Restore both original connection options for the exercises.
+
+A host that receives `GSSENCRequest` can reply with the single byte `N` and
+read the next request, which could be an SSL request. Reply with `G` only
+when the transport can complete the GSSAPI handshake. Handle this exchange
+before calling [ProtocolStateMachine.Receive](protocol.md).
+
+## Protocol version negotiation
+
+Inspect `startup.Payload.Major` and `Minor` before accepting the session.
+Suppose a client requests a newer 3.x minor version and sends an unknown
+protocol option named `_pq.example`. A host willing to continue with 3.0
+can send `NegotiateProtocolVersion.Message(0x00030000).WithOption("_pq.example").Build()`
+before authentication. Include only unrecognized protocol options. If the
+host cannot continue, send a fatal error and close. Answer assumes 3.0
+throughout this guide.
+
 ## Authentication
 
 `Ok.Create()` means the host has accepted the peer. Answer uses local trust
@@ -47,6 +69,21 @@ client leaves. For this example the context selects UTF8, and
 Report each additional setting your host actually supports. For example,
 after changing DateStyle, call `session.SetDateStyle` before selecting the
 next row serializer. Previously selected serializers retain their settings.
+
+## Cancelling a running query
+
+Imagine that `SELECT 42` takes a minute. When you press Ctrl+C in `psql`,
+the original connection may still be busy. To support cancellation, send
+`BackendKeyData` during login before readiness and keep its process ID and
+secret key with the running session. Answer accepts just one connection
+and omits this step.
+
+A cancellation arrives as a `CancelRequest` on a **second connection**.
+Intercept it before the Startup check or the state machine. Match both
+values, signal the running command if they match and close the second
+connection without a reply. The original connection carries the query
+outcome. Keep the key out of logs. Pgnoli supports the
+[fixed four-byte key used by protocol 3.0](design.md#cancellation-and-protocol-negotiation).
 
 ## Ready for queries
 
