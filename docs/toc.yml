@@ -2,6 +2,8 @@
   href: index.md
 - name: Getting started
   href: quickstart.md
+- name: Core concepts
+  href: concepts.md
 - name: Architecture
   href: design.md
 - name: Compatibility
