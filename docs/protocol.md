@@ -221,6 +221,8 @@ The dispatcher and all four handlers ship in Pgnoli.
    The adapter owns COPY frames and payload transfer. After streaming, call
    `EndCopyAsync` once with the final command result or failure. A simple query
    receives readiness immediately. An extended exchange waits for Sync.
+   For [streaming imports](design.md#streaming-copy-from-stdin), return
+   `CopyInStream.Import` with the connection reader.
    For [chunked exports](design.md#chunked-copy-to-stdout), return
    `CopyOutStream.Export` instead. It handles the handoff and completion.
 

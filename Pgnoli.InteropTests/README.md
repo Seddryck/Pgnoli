@@ -11,6 +11,11 @@ IPC batches in one frame, 64 KiB chunks and 97-byte chunks. Each successful
 export is followed by SELECT 42. A final scenario checks that a server error
 after the Arrow end marker reaches the raw reader.
 
+The same job runs `ImportTests.Npgsql` over one connection. It uploads CSV
+with a multiline field, a 40,000-character field, direct Arrow IPC and the
+same IPC bytes in 97-byte writes. It then cancels partial Arrow and CSV
+uploads and completes another CSV upload on that connection.
+
 ## Scenario matrix
 
 | Scenario | Npgsql 10.0.3 | psql 17.6 | pgJDBC 42.7.8 | Psycopg 3.2.10 |

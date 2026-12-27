@@ -322,3 +322,29 @@ stream to EOF to detect a late server error. The structured binary exporter
 expects PostgreSQL binary tuples. The loopback tests use Npgsql 10.0.3 and
 Apache.Arrow 23.0.0. Successful exports allow another command on the same
 connection. In the late error case this Npgsql version closes the connection.
+
+## Streaming COPY FROM STDIN
+
+Return `CopyInStream.Import(format, reader.ReadAsync, consume)` from your
+Query or Execute handler. Use the same `FrontendMessageReader` as the connection
+loop so the importer sees bytes already buffered after the command. Await
+dispatch before reading another command. The adapter flushes CopyInResponse
+before the first read and leaves the connection and reader open.
+
+The consumer receives a read-only, non-seekable stream and a cancellation
+token. Read sequentially with `await stream.ReadAsync(buffer, token)`. Each
+read can be short. The stream retains at most one frame of payload and
+skips empty frames. For a nonempty buffer, zero means CopyDone. Keep the
+decoder open across frames because even a UTF-8 character can span two.
+
+Return a logical row count only after successful processing. The adapter
+checks for CopyDone even when a decoder stops at its own end marker. Leave
+the stream open when disposing an Arrow reader. Unconsumed data, early
+stream disposal and decoder errors abort the import. CopyFail raises
+`CopyFailException` with the client's `Reason` and produces SQLSTATE
+`57014`, even if the consumer catches the exception. A disconnect before
+CopyDone or dispatch cancellation ends the connection without success.
+
+The dispatcher sends one completion or error and handles readiness just as
+for export. After an import error it ignores leftover upload frames. A
+simple query receives ReadyForQuery immediately. Execute waits for Sync.

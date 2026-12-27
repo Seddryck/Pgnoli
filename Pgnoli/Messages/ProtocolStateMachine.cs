@@ -1,3 +1,4 @@
+using Pgnoli.Messages.Frontend.Copy;
 using Pgnoli.Messages.Backend.Authentication;
 using Pgnoli.Messages.Backend.Query;
 using Pgnoli.Messages.Frontend;
@@ -94,6 +95,9 @@ public sealed class ProtocolStateMachine : IDisposable
             Session!.Sync();
             return Ready();
         }
+        // A client may still have queued upload frames after a server-side COPY error.
+        if (message is CopyData or CopyDone or CopyFail)
+            return new(ProtocolAction.Ignore);
         if (Session!.AwaitingSync)
             return new(ProtocolAction.Ignore);
         if (message is Flush)

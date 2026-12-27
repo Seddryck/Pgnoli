@@ -165,10 +165,10 @@ public sealed class MessageDispatcher : IDisposable
             if (result.Producer != null)
                 throw new InvalidOperationException("Expected a final query outcome.");
         }
-        if (result.Export != null)
+        if (result.CopyAdapter != null)
         {
-            protocol.BeginCopy(ProtocolAction.CopyOut);
-            result = await result.Export(output, token);
+            protocol.BeginCopy(result.Kind == Outcome.CopyIn ? ProtocolAction.CopyIn : ProtocolAction.CopyOut);
+            result = await result.CopyAdapter(output, token);
             token.ThrowIfCancellationRequested();
             if (result.Kind is not (Outcome.Complete or Outcome.Fail))
                 throw new InvalidOperationException("Expected COPY completion or failure.");

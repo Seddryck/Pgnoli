@@ -1,3 +1,4 @@
+using F = Pgnoli.Messages.Frontend.Copy;
 using Pgnoli.Server;
 using Pgnoli.Types.PgTypes;
 using NUnit.Framework;
@@ -34,11 +35,56 @@ public class DispatcherTest
             CancellationToken token) => new(AuthenticationResult.Accept());
     }
 
-    private sealed class Export : SimpleQueryHandler
+    private sealed class CopyHandler : SimpleQueryHandler
     {
         public QueryResult Result = null!;
         public override ValueTask<QueryResult> ExecuteAsync(SessionContext session, Query query, CancellationToken token)
             => new(Result);
+    }
+
+    [Test]
+    public async Task ImportSkipsEmptyFramesAndPreservesSplitUtf8()
+    {
+        var output = new Output();
+        var frames = new Queue<Message>(new Message[]
+        {
+            F.CopyData.Create(new byte[] { 1, 0xC3 }), F.CopyData.Create(default), F.CopyData.Create(default),
+            Flush.Create(), Sync.Create(), F.CopyData.Create(new byte[] { 0xA9 }), F.CopyDone.Create(), Sync.Create()
+        });
+        var format = new CopyFormat(EncodingFormat.Text, EncodingFormat.Text);
+        CopyInStream? captured = null;
+        var result = CopyInStream.Import(format, ct => new(frames.Dequeue()), async (stream, token) =>
+        {
+            captured = stream;
+            Assert.That(stream.Format, Is.SameAs(format));
+            Assert.That(stream.CanRead, Is.True);
+            Assert.That(stream.CanSeek || stream.CanWrite, Is.False);
+            Assert.Throws<NotSupportedException>(() => stream.WriteByte(1));
+            Assert.Throws<NotSupportedException>(() => stream.Seek(0, SeekOrigin.Begin));
+            Assert.Throws<NotSupportedException>(() => stream.SetLength(0));
+            Assert.That(output.Trace, Is.EqualTo(new[] { "47000000090000010000", "flush" }));
+            var bytes = new byte[8];
+            Assert.That(await stream.ReadAsync(Memory<byte>.Empty, token), Is.Zero);
+            Assert.That(await stream.ReadAsync(bytes, 0, 1, token), Is.EqualTo(1));
+            Assert.That(frames.Count, Is.EqualTo(7));
+            Assert.That(await stream.ReadAsync(bytes.AsMemory(1), token), Is.EqualTo(1));
+            Assert.That(await stream.ReadAsync(bytes.AsMemory(2), token), Is.EqualTo(1));
+            Assert.That(Convert.ToHexString(bytes, 0, 3), Is.EqualTo("01C3A9"));
+            Assert.That(await stream.ReadAsync(bytes, token), Is.Zero);
+            Assert.That(stream.ReadByte(), Is.EqualTo(-1));
+            return 7;
+        });
+        using var dispatcher = new MessageDispatcher(output, authentication: new TestLogin(), simple: new CopyHandler { Result = result });
+        await dispatcher.DispatchAsync(Startup.Message("u", "d").Build());
+        output.Trace.Clear();
+        await dispatcher.DispatchAsync(Query.Create("COPY t FROM STDIN"));
+        Assert.That(output.Trace, Is.EqualTo(new[]
+        {
+            "47000000090000010000", "flush", "430000000B434F5059203700", "5A0000000549", "flush"
+        }));
+        Assert.That(frames.Count, Is.EqualTo(1));
+        Assert.That(captured!.CanRead, Is.False);
+        Assert.Throws<ObjectDisposedException>(() => captured.ReadByte());
     }
 
     private sealed class ShortSource : Stream
@@ -79,7 +125,7 @@ public class DispatcherTest
     {
         using var source = new MemoryStream(System.Text.Encoding.UTF8.GetBytes("1,a\r\n2,b\r\n"));
         var output = new Output();
-        var export = new Export { Result = ExportCsv(source, 2) };
+        var export = new CopyHandler { Result = ExportCsv(source, 2) };
         using var dispatcher = new MessageDispatcher(output, authentication: new TestLogin(), simple: export);
         await dispatcher.DispatchAsync(Startup.Message("u", "d").Build());
         output.Trace.Clear();
@@ -100,7 +146,7 @@ public class DispatcherTest
         var output = new Output();
         var format = new CopyFormat(EncodingFormat.Binary, EncodingFormat.Binary);
         CopyOutStream? captured = null;
-        var export = new Export
+        var export = new CopyHandler
         {
             Result = CopyOutStream.Export(format, async (stream, token) =>
             {
@@ -133,7 +179,7 @@ public class DispatcherTest
     public async Task CopyDisposalAbortsWithoutClosingConnection()
     {
         var output = new Output();
-        var export = new Export
+        var export = new CopyHandler
         {
             Result = CopyOutStream.Export(new CopyFormat(EncodingFormat.Text), async (stream, token) =>
             {

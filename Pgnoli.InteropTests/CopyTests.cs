@@ -10,7 +10,7 @@ namespace Pgnoli.InteropTests;
 
 public class CopyTests
 {
-    private const string Csv = "id,name\r\n1,café\r\n2,Αθήνα\r\n3,\"two\r\nlines\"\r\n";
+    internal const string Csv = "id,name\r\n1,café\r\n2,Αθήνα\r\n3,\"two\r\nlines\"\r\n";
     private const string CsvSql = "COPY customers TO STDOUT WITH (FORMAT CSV)";
     private const string ArrowSql = "COPY customers TO STDOUT WITH (FORMAT ARROW)";
 
@@ -32,7 +32,7 @@ public class CopyTests
             : new CopyFormat(EncodingFormat.Text, EncodingFormat.Text, EncodingFormat.Text);
         using var session = new FixtureSession
         {
-            Export = command => command == sql.ToLowerInvariant()
+            Copy = (command, _) => command == sql.ToLowerInvariant()
                 ? CopyOutStream.Export(format, (stream, ct) => ProduceAsync(stream, binary, fail, ct), size)
                 : throw new InvalidDataException(command)
         };
@@ -62,7 +62,11 @@ public class CopyTests
         }, session.Trace.Add, allowDisconnect: fail);
         Assert.That(session.Trace.Count(s => s == "< CopyDone"), Is.EqualTo(fail ? 0 : 1));
         Assert.That(session.Trace.Count(s => s == "< ErrorResponse"), Is.EqualTo(fail ? 1 : 0));
-        var frames = session.Trace.Count(s => s == "< CopyData");
+        AssertDataFrameCount(session.Trace.Count(s => s == "< CopyData"), binary, size);
+    }
+
+    private static void AssertDataFrameCount(int frames, bool binary, int size)
+    {
         if (binary && size == 97)
             Assert.That(frames, Is.GreaterThan(1200));
         else if (binary && size == 65536)
@@ -82,15 +86,7 @@ public class CopyTests
             return 3;
         }
 
-        var schema = new Schema.Builder().Field(f => f.Name("id").DataType(Int32Type.Default).Nullable(false)).Build();
-        using var writer = new ArrowStreamWriter(stream, schema, leaveOpen: true);
-        for (int i = 0; i < 3; i++)
-        {
-            var values = new Int32Array.Builder().AppendRange(Enumerable.Range(i * 10000, 10000)).Build();
-            using var batch = new RecordBatch(schema, new[] { values }, 10000);
-            await writer.WriteRecordBatchAsync(batch, ct);
-        }
-        await writer.WriteEndAsync(ct);
+        await WriteArrowAsync(stream, ct);
         if (fail)
         {
             await stream.FlushAsync(ct);
@@ -102,6 +98,33 @@ public class CopyTests
     private static async Task ReadArrowAsync(NpgsqlConnection connection, bool fail, CancellationToken token)
     {
         await using var raw = await connection.BeginRawBinaryCopyAsync(ArrowSql, token);
+        await VerifyBatchesAsync(raw, token);
+        try
+        {
+            Assert.That(await raw.ReadAsync(new byte[1], token), Is.Zero);
+            Assert.That(fail, Is.False, "Expected a late server error");
+        }
+        catch (PostgresException ex) when (fail)
+        {
+            Assert.That(ex.SqlState, Is.EqualTo("XX000"));
+        }
+    }
+
+    internal static async Task WriteArrowAsync(Stream stream, CancellationToken ct)
+    {
+        var schema = new Schema.Builder().Field(f => f.Name("id").DataType(Int32Type.Default).Nullable(false)).Build();
+        using var writer = new ArrowStreamWriter(stream, schema, leaveOpen: true);
+        for (int i = 0; i < 3; i++)
+        {
+            var values = new Int32Array.Builder().AppendRange(Enumerable.Range(i * 10000, 10000)).Build();
+            using var batch = new RecordBatch(schema, new[] { values }, 10000);
+            await writer.WriteRecordBatchAsync(batch, ct);
+        }
+        await writer.WriteEndAsync(ct);
+    }
+
+    internal static async Task VerifyBatchesAsync(Stream raw, CancellationToken token)
+    {
         using var reader = new ArrowStreamReader(raw, leaveOpen: true);
         for (int i = 0; i < 3; i++)
         {
@@ -117,14 +140,5 @@ public class CopyTests
             Assert.That(values.Values.ToArray(), Is.EqualTo(Enumerable.Range(i * 10000, 10000)));
         }
         Assert.That(await reader.ReadNextRecordBatchAsync(token), Is.Null);
-        try
-        {
-            Assert.That(await raw.ReadAsync(new byte[1], token), Is.Zero);
-            Assert.That(fail, Is.False, "Expected a late server error");
-        }
-        catch (PostgresException ex) when (fail)
-        {
-            Assert.That(ex.SqlState, Is.EqualTo("XX000"));
-        }
     }
 }

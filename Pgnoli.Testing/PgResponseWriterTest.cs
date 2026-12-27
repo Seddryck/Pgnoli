@@ -1,3 +1,4 @@
+using F = Pgnoli.Messages.Frontend.Copy;
 using Pgnoli.Messages.Backend.Copy;
 using Pgnoli.Handlers;
 using Pgnoli.Messages;
@@ -180,7 +181,110 @@ public sealed class PgResponseWriterTest
         Assert.That(sink.Tags, Is.EqualTo(fail ? "12HdEZ" : "12HddcCZ"));
     }
 
-    private sealed class SimpleExport : SimpleQueryHandler
+    private sealed class Import : ExtendedQueryHandler
+    {
+        public QueryResult Result = null!;
+        public override ValueTask<QueryResult> ExecuteAsync(SessionContext session, Execute execute, CancellationToken token)
+            => new(Result);
+    }
+
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task ImportChecksTerminatorAndWaitsForSync(bool fail)
+    {
+        var sink = new Sink();
+        var frames = new Queue<Message>();
+        frames.Enqueue(F.CopyData.Create(new byte[] { 42 }));
+        frames.Enqueue(fail ? F.CopyFail.Create("stop") : F.CopyDone.Create());
+        var result = CopyInStream.Import(new CopyFormat(EncodingFormat.Binary),
+            ct => new(frames.Dequeue()), async (stream, ct) =>
+            {
+                var count = await stream.ReadAsync(new byte[1], ct);
+                return (ulong)count;
+            });
+        using var dispatcher = new MessageDispatcher(sink, authentication: new Login(), extended: new Import { Result = result });
+        await dispatcher.DispatchAsync(Startup.Message("u", "d").Build());
+        sink.Frames.Clear();
+        await dispatcher.DispatchAsync(Parse.Sql("COPY t FROM STDIN").Build());
+        await dispatcher.DispatchAsync(Bind.UnnamedPortal.Build());
+        await dispatcher.DispatchAsync(Execute.Create("", 0));
+        Assert.That(frames, Is.Empty);
+        Assert.That(sink.Tags, Is.EqualTo(fail ? "12GE" : "12GC"));
+        await dispatcher.DispatchAsync(Sync.Create());
+        Assert.That(sink.Tags, Is.EqualTo(fail ? "12GEZ" : "12GCZ"));
+    }
+
+    private static async Task RunImport(Sink sink, QueryResult result, CancellationToken token = default)
+    {
+        using var dispatcher = new MessageDispatcher(sink, authentication: new Login(), simple: new SimpleCopy { Result = result });
+        await dispatcher.DispatchAsync(Startup.Message("u", "d").Build());
+        sink.Frames.Clear();
+        await dispatcher.DispatchAsync(Query.Create("COPY t FROM STDIN"), token);
+        await dispatcher.DispatchAsync(F.CopyData.Create(new byte[] { 1 }));
+        await dispatcher.DispatchAsync(F.CopyDone.Create());
+    }
+
+    [Test]
+    public async Task CopyFailCannotBeSwallowedByConsumer()
+    {
+        var sink = new Sink();
+        string? reason = null;
+        var result = CopyInStream.Import(new CopyFormat(EncodingFormat.Text), ct => new(F.CopyFail.Create("arrêt")),
+            async (stream, ct) =>
+            {
+                try { Assert.That(await stream.ReadAsync(new byte[2], ct), Is.Zero); }
+                catch (CopyFailException ex) { reason = ex.Reason; }
+                return 0;
+            });
+        await RunImport(sink, result);
+        Assert.That(reason, Is.EqualTo("arrêt"));
+        Assert.That(sink.Tags, Is.EqualTo("GEZ"));
+        Assert.That(sink.Frames[1], Does.Contain("433537303134004D617272C3AA7400"));
+    }
+
+    [TestCase("empty", "GCZ")]
+    [TestCase("dispose", "GEZ")]
+    [TestCase("decoder", "GEZ")]
+    [TestCase("trailing", "GEZ")]
+    public async Task SimpleImport(string scenario, string tags)
+    {
+        var sink = new Sink();
+        Message frame = scenario == "trailing" ? F.CopyData.Create(new byte[] { 1 }) : F.CopyDone.Create();
+        var result = CopyInStream.Import(new CopyFormat(EncodingFormat.Text), ct => new(frame), async (stream, ct) =>
+        {
+            if (scenario == "dispose") stream.Dispose();
+            if (scenario == "trailing") return 0;
+            Assert.That(await stream.ReadAsync(new byte[2], ct), Is.Zero);
+            if (scenario == "decoder") throw new InvalidDataException();
+            return 0;
+        });
+        await RunImport(sink, result);
+        Assert.That(sink.Tags, Is.EqualTo(tags));
+    }
+
+    [TestCase(true)]
+    [TestCase(false)]
+    public void InterruptedImportCannotComplete(bool timeout)
+    {
+        var sink = new Sink();
+        using var cancellation = new CancellationTokenSource();
+        ValueTask<Message?> Next(CancellationToken token)
+        {
+            if (timeout) cancellation.Cancel();
+            token.ThrowIfCancellationRequested();
+            return default;
+        }
+        var result = CopyInStream.Import(new CopyFormat(EncodingFormat.Text), Next, async (stream, ct) =>
+        {
+            Assert.That(await stream.ReadAsync(new byte[2], ct), Is.Zero);
+            return 0;
+        });
+        var error = timeout ? typeof(OperationCanceledException) : typeof(EndOfStreamException);
+        Assert.ThrowsAsync(error, () => RunImport(sink, result, cancellation.Token));
+        Assert.That(sink.Tags, Is.EqualTo("G"));
+    }
+
+    private sealed class SimpleCopy : SimpleQueryHandler
     {
         public QueryResult Result = null!;
         public override ValueTask<QueryResult> ExecuteAsync(SessionContext session, Query query, CancellationToken token)
@@ -190,7 +294,7 @@ public sealed class PgResponseWriterTest
     private static async Task ExportAsync(Sink sink, Func<CopyOutStream, CancellationToken, ValueTask<ulong>> produce,
         CancellationToken token = default)
     {
-        var handler = new SimpleExport { Result = CopyOutStream.Export(new CopyFormat(EncodingFormat.Text), produce, 2) };
+        var handler = new SimpleCopy { Result = CopyOutStream.Export(new CopyFormat(EncodingFormat.Text), produce, 2) };
         using var dispatcher = new MessageDispatcher(sink, authentication: new Login(), simple: handler);
         await dispatcher.DispatchAsync(Startup.Message("u", "d").Build());
         sink.Frames.Clear();
