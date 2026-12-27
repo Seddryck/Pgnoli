@@ -94,12 +94,49 @@ public class RegistryTest
             600, 601, 602, 603, 604, 628, 718,
             3904, 4451, 3906, 4532, 3908, 4533, 3910, 4534, 3912, 4535, 3926, 4536,
             1000, 1001, 1002, 1003, 1016, 1005, 1007, 1009, 199, 143, 651, 1021, 1022, 775,
-            1040, 1041, 1015, 1182, 1183, 1115, 1185, 1187, 1270, 1561, 1563, 1231, 2951, 3807 })
+            1040, 1041, 1015, 1182, 1183, 1115, 1185, 1187, 1270, 1561, 1563, 1231, 2951, 3807,
+            1014, 1017, 1018, 1019, 1020, 1027, 629, 719,
+            3905, 3907, 3909, 3911, 3913, 3927, 6150, 6151, 6152, 6153, 6155, 6157 })
         {
             var field = new FieldDescription("x", 0, 0, factory.Registry.GetTypeByOid(oid), EncodingFormat.Binary);
             Assert.That(factory.Instantiate(field), Is.Not.Null);
             field.FormatCode = EncodingFormat.Text;
             Assert.That(factory.Instantiate(field), Is.Not.Null);
+        }
+    }
+
+    [TestCase(1014, 1042)]
+    [TestCase(1017, 600)]
+    [TestCase(1018, 601)]
+    [TestCase(1019, 602)]
+    [TestCase(1020, 603)]
+    [TestCase(1027, 604)]
+    [TestCase(629, 628)]
+    [TestCase(719, 718)]
+    [TestCase(3905, 3904)]
+    [TestCase(3907, 3906)]
+    [TestCase(3909, 3908)]
+    [TestCase(3911, 3910)]
+    [TestCase(3913, 3912)]
+    [TestCase(3927, 3926)]
+    [TestCase(6150, 4451)]
+    [TestCase(6151, 4532)]
+    [TestCase(6152, 4533)]
+    [TestCase(6153, 4534)]
+    [TestCase(6155, 4535)]
+    [TestCase(6157, 4536)]
+    public void ArrayElementMapping(int arrayOid, int elementOid)
+    {
+        var factory = new TypeHandlerFactory(new IsoYMD());
+        var type = (PgArrayType)factory.Registry.GetTypeByOid(arrayOid);
+        Assert.That(type.ElementType, Is.SameAs(factory.Registry.GetTypeByOid(elementOid)));
+        foreach (var format in Enum.GetValues<EncodingFormat>())
+        {
+            var handler = factory.Instantiate(new FieldDescription("items", 0, 0, type, format));
+            var buffer = new Buffer(new byte[32]);
+            handler.Write(new PgArray(elementOid, Array.Empty<int>(), Array.Empty<object>()), ref buffer);
+            buffer.Reset();
+            Assert.That(((PgArray)handler.Read(ref buffer)).ElementOid, Is.EqualTo(elementOid));
         }
     }
 

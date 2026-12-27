@@ -122,6 +122,36 @@ DateStyle. Create another when any of those change. Send the matching
 [batch example](results.md) and
 [registration rules](design.md#type-registration). Try a [custom binary handler](extensions.md#a-private-binary-type).
 
+## Arrays of characters, geometric values and ranges
+
+Select the array OID with `registry.GetTypeByOid` for text or binary fields.
+Pass the element OID to `PgArray`. For example, an `int4range[]` field uses
+OID 3905, its array contains elements of OID 3904, and each `PgRange`
+uses subtype OID 23. See [array syntax and dimensions](arrays.md).
+
+| Array type and OID | Element OID | CLR element |
+| --- | --- | --- |
+| [bpchar[] (1014)](types-matrix.md#oid-1014) | 1042 | `char` or `string` |
+| [point[] (1017)](types-matrix.md#oid-1017) | 600 | `PgPoint` |
+| [lseg[] (1018)](types-matrix.md#oid-1018) | 601 | `PgLineSegment` |
+| [path[] (1019)](types-matrix.md#oid-1019) | 602 | `PgPath` |
+| [box[] (1020)](types-matrix.md#oid-1020) | 603 | `PgBox` |
+| [polygon[] (1027)](types-matrix.md#oid-1027) | 604 | `PgPolygon` |
+| [line[] (629)](types-matrix.md#oid-629) | 628 | `PgLine` |
+| [circle[] (719)](types-matrix.md#oid-719) | 718 | `PgCircle` |
+| [int4range[] (3905)](types-matrix.md#oid-3905) | 3904 | `PgRange` |
+| [numrange[] (3907)](types-matrix.md#oid-3907) | 3906 | `PgRange` |
+| [tsrange[] (3909)](types-matrix.md#oid-3909) | 3908 | `PgRange` |
+| [tstzrange[] (3911)](types-matrix.md#oid-3911) | 3910 | `PgRange` |
+| [daterange[] (3913)](types-matrix.md#oid-3913) | 3912 | `PgRange` |
+| [int8range[] (3927)](types-matrix.md#oid-3927) | 3926 | `PgRange` |
+| [int4multirange[] (6150)](types-matrix.md#oid-6150) | 4451 | `PgMultirange` |
+| [nummultirange[] (6151)](types-matrix.md#oid-6151) | 4532 | `PgMultirange` |
+| [tsmultirange[] (6152)](types-matrix.md#oid-6152) | 4533 | `PgMultirange` |
+| [tstzmultirange[] (6153)](types-matrix.md#oid-6153) | 4534 | `PgMultirange` |
+| [datemultirange[] (6155)](types-matrix.md#oid-6155) | 4535 | `PgMultirange` |
+| [int8multirange[] (6157)](types-matrix.md#oid-6157) | 4536 | `PgMultirange` |
+
 ## Ranges and multiranges
 
 Select the field explicitly with `registry.GetTypeByOid(3904)` for int4range,

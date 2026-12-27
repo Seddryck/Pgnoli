@@ -54,26 +54,27 @@ public class DataRowSerializerTest
         Assert.That(rows.Read(next).Payload.Values, Is.EqualTo(new object?[] { null, '\0', 43 }));
     }
 
-    [TestCase(EncodingFormat.Text)]
-    [TestCase(EncodingFormat.Binary)]
-    public void ArraysKeepNullsAndFollowingColumnAligned(EncodingFormat format)
+    [TestCase(EncodingFormat.Text, 1007, "440000001A0002000000087B372C4E554C4C7D000000040000002A")]
+    [TestCase(EncodingFormat.Binary, 1007, "440000003200020000002000000001000000010000001700000002000000010000000400000007FFFFFFFF000000040000002A")]
+    [TestCase(EncodingFormat.Text, 6150, "440000001D00020000000B7B227B7D222C4E554C4C7D000000040000002A")]
+    [TestCase(EncodingFormat.Binary, 6150, "440000003200020000002000000001000000010000116300000002000000010000000400000000FFFFFFFF000000040000002A")]
+    public void ArraysKeepNullsAndFollowingColumnAligned(EncodingFormat format, int oid, string hex)
     {
         var factory = new TypeHandlerFactory(new DateStyleFactory().Instantiate("ISO, YMD"));
-        var type = (PgArrayType)factory.Registry.GetTypeByOid(1007);
+        var type = (PgArrayType)factory.Registry.GetTypeByOid(oid);
         var schema = RowDescription.Message
             .With(new FieldDescription("items", 0, 0, type, format))
             .With<int>("id", EncodingFormat.Binary).Build();
         var rows = new DataRowSerializer(schema.Payload.Fields, factory);
-        var items = new PgArray(type.ElementType.DataTypeObjectId, new[] { 2 }, new object?[] { 7, null });
-        var expected = Convert.FromHexString(format == EncodingFormat.Text
-            ? "440000001A0002000000087B372C4E554C4C7D000000040000002A"
-            : "440000003200020000002000000001000000010000001700000002000000010000000400000007FFFFFFFF000000040000002A");
+        object item = oid == 1007 ? 7 : new PgMultirange(23, Array.Empty<PgRange>());
+        var items = new PgArray(type.ElementType.DataTypeObjectId, new[] { 2 }, new object?[] { item, null });
+        var expected = Convert.FromHexString(hex);
         Assert.That(rows.Build(items, 42).GetBytes(), Is.EqualTo(expected));
         var decoded = rows.Read(expected).Payload.Values;
         Assert.That(((PgArray)decoded[0]!).Values, Is.EqualTo(items.Values));
         Assert.That(decoded[1], Is.EqualTo(42));
 
-        var empty = new PgArray(23, Array.Empty<int>(), Array.Empty<object>());
+        var empty = new PgArray(items.ElementOid, Array.Empty<int>(), Array.Empty<object>());
         var next = rows.Read(rows.Build(empty, 43).GetBytes()).Payload.Values;
         Assert.That(((PgArray)next[0]!).Values, Is.Empty);
         Assert.That(next[1], Is.EqualTo(43));

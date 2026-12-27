@@ -209,6 +209,10 @@ public sealed class CompatibilityTest : IMessageContext
         if (array != null)
         {
             name += "[]";
+            if (oid == 1014)
+                sample = "ab"; // Unspecified bpchar width uses strings.
+            if (oid == 1020)
+                limitation = "Semicolon-delimited text. " + limitation;
             sample = new PgArray(array.ElementType.DataTypeObjectId, new[] { 2 }, new object?[] { sample, null });
             limitation = $"Explicit element OID {array.ElementType.DataTypeObjectId}. Up to six dimensions. {limitation}".TrimEnd();
         }
