@@ -2,8 +2,16 @@ using System.Diagnostics.CodeAnalysis;
 
 namespace Pgnoli.Messages.Frontend;
 
+/// <summary>Reads one PostgreSQL client frame at a time, including untagged startup packets.</summary>
 public class FrontendParser
 {
+    /// <summary>Read a complete frame at the given offset. Use TryParse for incremental reads.</summary>
+    /// <param name="bytes">Input containing at least one complete frame.</param>
+    /// <param name="start">Zero-based byte offset of the frame.</param>
+    /// <param name="length">Number of bytes consumed, including any tag.</param>
+    /// <returns>An independent snapshot of the first frame.</returns>
+    /// <exception cref="ArgumentNullException">The input array is null.</exception>
+    /// <exception cref="MessageUnexpectedLengthException">The declared length is invalid or the payload is incomplete.</exception>
     public Message Parse(byte[] bytes, int start, out int length)
     {
         ArgumentNullException.ThrowIfNull(bytes);
@@ -21,6 +29,10 @@ public class FrontendParser
     }
 
     /// <summary>Returns false with zero consumed bytes for incomplete input. Malformed frames throw.</summary>
+    /// <param name="input">Pending bytes from one connection.</param>
+    /// <param name="message">The decoded snapshot or null for a partial frame.</param>
+    /// <param name="consumed">Byte count to discard from the start of the input.</param>
+    /// <returns>True when a complete message was decoded.</returns>
     public bool TryParse(ReadOnlySpan<byte> input, [NotNullWhen(true)] out Message? message, out int consumed)
     {
         message = null;

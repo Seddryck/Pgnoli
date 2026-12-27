@@ -2,6 +2,7 @@ using System.Text;
 
 namespace Pgnoli.Messages;
 
+/// <summary>A tagged or untagged PostgreSQL protocol frame.</summary>
 public abstract class Message
 {
     private byte[]? frame;
@@ -15,6 +16,8 @@ public abstract class Message
     internal Message(ReadOnlySpan<byte> bytes) => frame = bytes.ToArray();
     protected Message() { }
 
+    /// <summary>Obtain a complete frame for transport.</summary>
+    /// <returns>A new array. Changing it leaves the stored frame unchanged.</returns>
     public byte[] GetBytes()
     {
         if (frame == null)

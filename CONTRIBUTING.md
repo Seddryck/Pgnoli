@@ -91,6 +91,16 @@ A failed build leaves the last deployment intact. To roll back, revert the
 site change on main and run Pages again, or restore the original branch
 source `main:/docs` during the initial cutover.
 
+### Regenerate the API
+
+Keep the matching `Pgnoli.<version>.nupkg` beside the ZIP for `--archive`.
+The preview command checks its hash, nuspec version and target set, reads the
+DLL and XML pair for each target, then runs the pinned DocFX metadata generator.
+It compares public signatures across targets, publishes shared entries once
+and lists differences on the API page. Use `<xref:Pgnoli.Messages.Message>`
+to link a type. Treat unresolved UIDs as build errors. Inspect the generated
+YAML under `artifacts/site/metadata` locally and leave it out of commits.
+
 ### Tested C# examples
 
 Place `// sample:unique-name` and `// end-sample` around executable code in

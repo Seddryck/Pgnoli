@@ -2,6 +2,7 @@
 import argparse
 from snippets import expand
 from messages import render_messages
+from api_reference import generate
 from compatibility import matrices, resolve
 from html.parser import HTMLParser
 from pathlib import Path
@@ -69,6 +70,7 @@ def main():
     matrices(stage, manifest, data)
     render_messages(stage, manifest, data)
     expand(stage, ROOT / "Pgnoli.ConsumerTests")
+    generate(stage, manifest, data, args.archive, download)
     subprocess.run(["dotnet", "docfx", "build", str(stage / "docfx.json"),
                     "--warningsAsErrors"], cwd=ROOT, check=True)
     site = OUT / "web/Pgnoli"

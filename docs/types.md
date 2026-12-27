@@ -70,6 +70,9 @@ After D and length 22, the two-byte count is three. Each signed Int32 length
 counts only the following field bytes. Four bytes carry binary 42. A zero
 length is an empty string. A length of -1 is SQL NULL and bypasses the handler.
 
+See <xref:Pgnoli.Types.PgTypeRegistry>, <xref:Pgnoli.Messages.Backend.Query.RowDescription>
+and <xref:Pgnoli.Messages.Backend.Query.DataRowSerializer> for signatures.
+
 Reuse the serializer for the same ordered fields, formats, registry and
 DateStyle. Create another when any of those change. Send the matching
 [RowDescription](messages.md#backend-rowdescription) first. See the

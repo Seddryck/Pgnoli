@@ -8,6 +8,7 @@ from zipfile import ZipFile
 from bundle import ARCHIVE, FILES, digest, encode
 from compatibility import matrices, validate
 from messages import render_messages
+from api_reference import inputs, signatures, PARSE
 
 
 class ImportTest(unittest.TestCase):
@@ -64,6 +65,20 @@ class ImportTest(unittest.TestCase):
                     render_messages(root, manifest, data)
             page.write_text(entry)
             self.assertEqual(render_messages(root, manifest, data), {"Ok": "backend-ok"})
+
+    def test_reject_api_drift(self):
+        manifest, data = validate(*self.pack())
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            package = root / "wrong.nupkg"
+            package.write_bytes(b"mismatch")
+            with self.assertRaisesRegex(ValueError, "API package hash"):
+                inputs(package, manifest, data, root)
+            (root / "parser.yml").write_text(f"items:\n- uid: {PARSE}\nreferences:\n- uid: other")
+            self.assertEqual(list(signatures(root)), [PARSE])
+            (root / "private.yml").write_text("items:\n- uid: Pgnoli.Messages.Backend.BackendParser")
+            with self.assertRaisesRegex(ValueError, "internal parser"):
+                signatures(root)
 
     def test_bad_inputs(self):
         raw, checksum = self.pack()

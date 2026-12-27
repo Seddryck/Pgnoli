@@ -100,6 +100,13 @@ public sealed class PgTypeRegistry
         }));
     }
 
+    /// <summary>Register one PostgreSQL type before using the registry.</summary>
+    /// <typeparam name="T">The CLR value type.</typeparam>
+    /// <param name="type">OID, size and modifier for the field.</param>
+    /// <param name="text">Text handler factory or null to reject text.</param>
+    /// <param name="binary">Binary handler factory or null to reject binary.</param>
+    /// <param name="defaultForClr">Select this mapping when only the CLR type is supplied.</param>
+    /// <exception cref="ArgumentException">Both factories are absent or an OID or default is already registered.</exception>
     public void Register<T>(PgType type, Func<IDateStyle, ITypeHandler>? text,
         Func<ITypeHandler>? binary, bool defaultForClr = true)
     {

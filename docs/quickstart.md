@@ -45,6 +45,8 @@ The schema describes one `int4` column called `n`. Find `34 32` at the end of
 the row. Those are the UTF-8 bytes for 42. The command tag says one row was
 returned. The final `49` is `I` (idle), so the client can send another request.
 
+See <xref:Pgnoli.Messages.Frontend.FrontendParser>,
+<xref:Pgnoli.Messages.Message> and the [public API](reference.md).
 Continue with [framing and partial reads](concepts.md).
 
 Check [int4 support](types-matrix.md#oid-23) and the [Query entry](messages-matrix.md#frontend-query).

@@ -22,3 +22,7 @@
     href: authentication-matrix.md
   - name: .NET targets and tests
     href: frameworks-matrix.md
+- name: .NET API
+  href: reference.md
+- name: Namespaces
+  href: api/

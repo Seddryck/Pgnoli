@@ -31,7 +31,7 @@ def render_messages(stage, manifest, data):
         return (f"## {direction} {name}\n\n"
                 f"`{code}` · [Parser and writer]({kind}-matrix.md#{target}) · {access} · "
                 f"{m['write']} serialization\n\n"
-                f"CLR type `{m['symbol']}`\n\n"
+                f"CLR type <xref:{m['symbol']}>\n\n"
                 f"```text\n{m['hex']}\n```")
 
     body = re.sub(r"\{\{message:(\w+) (\S+) (\w+) ([^}\n]+)}}", entry, path.read_text(encoding="utf-8"))
