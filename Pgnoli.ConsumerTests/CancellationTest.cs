@@ -50,6 +50,32 @@ public class CancellationTest
     }
 
     [Test]
+    public async Task MixedVersionsUseIndependentKeys()
+    {
+        var registry = new QueryCancellationRegistry();
+        var sink = new Sink();
+        var handler = new Block();
+        using var legacy = new MessageDispatcher(ProtocolVersions.Both, sink, authentication: new Login())
+            { Cancellations = registry };
+        using var modern = new MessageDispatcher(ProtocolVersions.Both, sink, authentication: new Login(), simple: handler)
+            { Cancellations = registry };
+        await legacy.DispatchAsync(Startup.Message("u", "d").Build());
+        await modern.DispatchAsync(Startup.Message("3.2", "u", "d").Build());
+        var keys = sink.Frames.OfType<BackendKeyData>().Select(m => m.Payload).ToArray();
+        Assert.That(keys[0].GetSecretKeyBytes(), Has.Length.EqualTo(4));
+        var key = keys[1].GetSecretKeyBytes();
+        Assert.That(key, Has.Length.EqualTo(32));
+        var pending = modern.DispatchAsync(Query.Create("wait")).AsTask();
+        registry.Cancel(CancelRequest.Create(keys[1].ProcessId, key[..4]));
+        key[^1] ^= 1;
+        registry.Cancel(CancelRequest.Create(keys[1].ProcessId, key));
+        Assert.That(handler.Active.IsCancellationRequested, Is.False);
+        registry.Cancel(CancelRequest.Create(keys[1].ProcessId, keys[1].GetSecretKeyBytes()));
+        await pending.WaitAsync(TimeSpan.FromSeconds(3));
+        Assert.That(((ErrorResponse)sink.Frames[^2]).Payload.SqlState, Is.EqualTo("57014"));
+    }
+
+    [Test]
     public async Task IsolatesOperationsAndSessions()
     {
         var registry = new QueryCancellationRegistry();

@@ -44,7 +44,6 @@ public class InitialRequestTest
 
     [TestCase("0000000804D2162E", typeof(BufferOverflowException))]
     [TestCase("0000000F04D2162E01020304FEDCBA", typeof(BufferOverflowException))]
-    [TestCase("0000001104D2162E01020304FEDCBA9800", typeof(MessageNotFullyConsumedException))]
     [TestCase("0000000904D2163000", typeof(MessageNotFullyConsumedException))]
     public void RejectsWrongRequestLengthEvenWithAnotherFrameAvailable(string hex, Type error)
         => Assert.Throws(error, () => new FrontendParser().TryParse(

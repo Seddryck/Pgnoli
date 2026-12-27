@@ -15,13 +15,14 @@ internal sealed class FixtureSession : IDisposable
 
     private FrontendMessageReader reader = null!;
 
+    public ProtocolVersions Versions { get; init; }
     public QueryCancellationRegistry? Cancellations { get; init; }
     public TaskCompletionSource Blocked { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
     public MessageDispatcher Connect(IMessageOutput output, FrontendMessageReader input)
     {
         reader = input;
-        return dispatcher = new MessageDispatcher(output, authentication: new Login(Cancellations == null),
+        return dispatcher = new MessageDispatcher(Versions, output, authentication: new Login(Cancellations == null),
             simple: new Simple(this), extended: new Extended(this)) { Cancellations = Cancellations };
     }
 

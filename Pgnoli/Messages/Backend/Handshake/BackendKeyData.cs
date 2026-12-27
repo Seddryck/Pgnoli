@@ -26,24 +26,33 @@ namespace Pgnoli.Messages.Backend.Handshake
         protected internal override void WritePayload(Buffer buffer)
         {
             buffer.WriteInt(Payload.ProcessId);
-            buffer.WriteInt(Payload.SecretKey);
+            Payload.Key.Write(buffer);
         }
 
         protected internal override void ReadPayload(Buffer buffer)
         {
-            Payload = new BackendKeyDataPayload
-            {
-                ProcessId = buffer.ReadInt(),
-                SecretKey = buffer.ReadInt(),
-            };
+            Payload = new BackendKeyDataPayload(buffer.ReadInt(), 0) { Key = CancellationKey.Read(buffer) };
         }
+
+        public static BackendKeyData Create(int processId, ReadOnlySpan<byte> secretKey)
+            => MessageSerializer.Build(new BackendKeyData(new BackendKeyDataPayload(processId, 0) { Key = new(secretKey) }));
 
         public static BackendKeyData Create(int processId, int secretKey)
             => MessageSerializer.Build(new BackendKeyData(new BackendKeyDataPayload(processId, secretKey)));
 
         public static BackendKeyDataBuilder Message(int processId, int secretKey) => new(processId, secretKey);
 
-        public record struct BackendKeyDataPayload(int ProcessId, int SecretKey) { }
+        public record struct BackendKeyDataPayload(int ProcessId, int SecretKey)
+        {
+            internal CancellationKey Key { get; set; } = new(SecretKey);
+            public int SecretKey
+            {
+                readonly get => Key.LegacyValue;
+                set => Key = new(value);
+            }
+            public byte[] GetSecretKeyBytes() => Key.Bytes.ToArray();
+            public override string ToString() => $"ProcessId = {ProcessId}, SecretKey = [redacted]";
+        }
 
         public class BackendKeyDataBuilder : IMessageBuilder<BackendKeyData>
         {

@@ -24,8 +24,12 @@ match the number of values. Each hex example is a complete tested frame.
 Request cancellation on a separate connection using the process ID and key
 from BackendKeyData. The host decides whether to cancel the query.
 
-**Payload**  No tag. Int32 request code 80877102, Int32 process ID, Int32
-secret key. Protocol 3.0 uses a fixed four-byte key. Total length 16.
+**Payload**  No tag. Int32 request code 80877102, Int32 process ID, then
+the entire opaque key. Protocol 3.0 uses four bytes (total length 16).
+Protocol 3.2 allows 4 to 256 bytes. For example, the complete frame
+`0000001104D2162E000000010102030405` carries a five-byte key.
+Use `CancelRequest.Create(processId, payload.GetSecretKeyBytes())` to
+forward a BackendKeyData payload key.
 
 Build with `CancelRequest.Create(1, 2)` and serialize with `GetBytes()`.
 
@@ -79,7 +83,11 @@ See the [startup exchange](tutorials.md#startup-and-authentication).
 
 Supply cancellation identity before the first ReadyForQuery. Example values are placeholders. The host owns cancellation handling.
 
-**Payload**  Int32 process ID then Int32 secret key in protocol 3.0. Never log live keys.
+**Payload**  Int32 process ID then a four-byte key in protocol 3.0 or
+4 to 256 bytes in protocol 3.2. The remaining frame length gives the key
+size. For example, `4B0000000D000000010102030405` carries a five-byte
+key. Use `BackendKeyData.Create(processId, keyBytes)` for byte keys.
+Never log live keys.
 
 Build with `BackendKeyData.Create(1, 2)` and serialize with `GetBytes()`.
 See the [startup exchange](tutorials.md#startup-and-authentication).

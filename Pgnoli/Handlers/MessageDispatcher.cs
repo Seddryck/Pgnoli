@@ -11,7 +11,7 @@ namespace Pgnoli.Handlers;
 /// <summary>One dispatcher per connection. Await each operation before reading the next request.</summary>
 public sealed class MessageDispatcher : IDisposable
 {
-    private readonly ProtocolStateMachine protocol = new();
+    private readonly ProtocolStateMachine protocol;
     private readonly IMessageOutput output;
     private readonly StartupHandler startup;
     private readonly AuthenticationHandler authentication;
@@ -29,7 +29,13 @@ public sealed class MessageDispatcher : IDisposable
     public MessageDispatcher(IMessageOutput output, StartupHandler? startup = null,
         AuthenticationHandler? authentication = null, SimpleQueryHandler? simple = null,
         ExtendedQueryHandler? extended = null)
+        : this(ProtocolVersions.V3_0, output, startup, authentication, simple, extended) { }
+
+    public MessageDispatcher(ProtocolVersions versions, IMessageOutput output, StartupHandler? startup = null,
+        AuthenticationHandler? authentication = null, SimpleQueryHandler? simple = null,
+        ExtendedQueryHandler? extended = null)
     {
+        protocol = new ProtocolStateMachine(versions);
         this.output = output ?? throw new ArgumentNullException(nameof(output));
         this.startup = startup ?? new();
         this.authentication = authentication ?? new();
@@ -163,7 +169,7 @@ public sealed class MessageDispatcher : IDisposable
                     return loginResult;
                 if (loginResult.Frames.Any(frame => frame is BackendKeyData))
                     throw new InvalidOperationException("The cancellation registry supplies BackendKeyData.");
-                registration = Cancellations.Register();
+                registration = Cancellations.Register(session.ProtocolVersion);
                 var frames = loginResult.Frames.ToList();
                 frames.Insert(frames.Count - 1, registration.KeyData);
                 return new(loginResult.Action, frames.ToArray());

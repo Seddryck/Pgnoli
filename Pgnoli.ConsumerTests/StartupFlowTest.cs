@@ -37,6 +37,25 @@ public class StartupFlowTest
         return Convert.ToHexString(stream.ToArray());
     }
 
+    [Test]
+    public void ConfigureProtocolVersions()
+    {
+        // sample:protocol-versions
+        using var legacy = new ProtocolStateMachine(); // ProtocolVersions.V3_0
+        using var strict = new ProtocolStateMachine(ProtocolVersions.V3_2);
+        using var flexible = new ProtocolStateMachine(ProtocolVersions.Both);
+
+        var request = Startup.Message("3.2", "u", "d").Build();
+        var downgrade = legacy.Receive(request);
+        var accepted = flexible.Receive(request);
+        var refused = strict.Receive(Startup.Message("3.0", "u", "d").Build());
+        // end-sample
+        Assert.That(downgrade.Frames.Single().GetBytes(), Is.EqualTo(Convert.FromHexString("760000000C0003000000000000")));
+        Assert.That(accepted.Action, Is.EqualTo(ProtocolAction.Authenticate));
+        Assert.That(flexible.Session!.ProtocolVersion, Is.EqualTo(new Version(3, 2)));
+        Assert.That(refused.Action, Is.EqualTo(ProtocolAction.Terminate));
+    }
+
     [TestCase(Ssl + Gss)]
     [TestCase(Gss + Ssl)]
     public async Task FragmentedFallback(string prefix)

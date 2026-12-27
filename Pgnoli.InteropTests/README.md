@@ -1,6 +1,6 @@
 # Real-client interoperability
 
-Each scenario opens one unencrypted connection to an ephemeral IPv4 loopback port.
+The tests open connections to an ephemeral IPv4 loopback port.
 The server uses the public Pgnoli parser and serializers. It accepts only the
 fixture commands and needs no PostgreSQL installation or database credentials.
 The 30-second limit covers startup, client execution and shutdown.
@@ -17,8 +17,12 @@ same IPC bytes in 97-byte writes. It then cancels partial Arrow and CSV
 uploads and completes another CSV upload on that connection.
 
 Run `dotnet test Pgnoli.InteropTests --filter FullyQualifiedName~LibpqTls`
-with Python and Psycopg 3 linked to libpq 18. These separate loopback tests
-use a temporary certificate for SSLRequest and direct TLS.
+with Python and Psycopg 3.3 linked to libpq 18. Use
+`--filter FullyQualifiedName~LibpqVersions` in the same environment for
+explicit min/max bounds, downgrade, strict rejection, cancellation over a
+second connection with a 3.2 key and a successful query. Keep these tests
+separate from the pinned Psycopg 3.2.10 fixture. TLS tests use a temporary
+certificate for SSLRequest and direct TLS.
 
 The `CancellationTests.Npgsql` scenario waits for a streaming producer to
 block, calls `NpgsqlCommand.Cancel()` and checks SQLSTATE 57014 before

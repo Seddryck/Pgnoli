@@ -31,7 +31,7 @@ public sealed class SessionContext : IMessageContext, IDisposable
         var startup = message.Payload;
         startupParameters = startup.Options;
         var minor = negotiatedMinor ?? startup.Minor;
-        if (startup.Major != 3 || minor < 0 || minor > startup.Minor)
+        if (startup.Major != 3 || minor < 0 || minor > (ushort)startup.Minor)
             throw new NotSupportedException("Expected a negotiated 3.x version within the client's request.");
         protocolVersion = new Version(startup.Major, minor);
         var options = new Dictionary<string, string>(startup.Options, StringComparer.OrdinalIgnoreCase);

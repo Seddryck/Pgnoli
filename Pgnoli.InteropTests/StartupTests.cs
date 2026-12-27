@@ -4,11 +4,44 @@ using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using NUnit.Framework;
 using Pgnoli.Server;
+using Pgnoli.Messages;
+using Pgnoli.Handlers;
 
 namespace Pgnoli.InteropTests;
 
 public partial class ClientTests
 {
+    [TestCase(ProtocolVersions.Both, "3.0", "3.2", "3.2")]
+    [TestCase(ProtocolVersions.Both, "3.0", "3.0", "3.0")]
+    [TestCase(ProtocolVersions.V3_0, "3.0", "3.2", "3.0")]
+    [TestCase(ProtocolVersions.V3_2, "3.0", "3.0", "reject")]
+    [TestCase(ProtocolVersions.V3_2, "3.2", "3.2", "3.2")]
+    public async Task LibpqVersions(ProtocolVersions policy, string min, string max, string expected)
+    {
+        using var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+        var token = timeout.Token;
+        async Task Serve()
+        {
+            using var socket = await listener.AcceptTcpClientAsync(token);
+            var registry = new QueryCancellationRegistry();
+            using var session = new FixtureSession { Versions = policy, Cancellations = registry };
+            var transport = new PgTransportOptions { Cancel = registry.Cancel };
+            var connection = PgConnection.RunAsync(socket.GetStream(), transport, session.Connect, token);
+            if (expected == "3.2")
+            {
+                // Wait for execution before accepting the second connection, even if it is already queued.
+                await session.Blocked.Task.WaitAsync(token);
+                using var cancel = await listener.AcceptTcpClientAsync(token);
+                await PgConnection.RunAsync(cancel.GetStream(), transport, session.Connect, token);
+            }
+            await connection;
+        }
+        var port = ((IPEndPoint)listener.LocalEndpoint).Port;
+        await Task.WhenAll(Serve(), Run("python", ["clients/versions.py", port.ToString(), min, max, expected], token));
+    }
+
     [TestCase("postgres")]
     [TestCase("direct")]
     [TestCase("missing")]
