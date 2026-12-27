@@ -145,6 +145,10 @@ public class FieldCodecTest
         var input = new Buffer(Field(Encoding.ASCII.GetBytes(@"A\\\000\377")));
         Assert.That(Handler(17, EncodingFormat.Text).Read(ref input), Is.EqualTo(new byte[] { 65, 92, 0, 255 }));
         Reject(17, @"\400");
+        Reject(17, @"\08");
+        Reject(17, @"\080");
+        Reject(17, @"\008");
+        Reject(17, @"\");
         Reject(17, @"\x1 0");
     }
 

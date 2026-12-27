@@ -73,7 +73,6 @@ public sealed class PgTypeRegistry
         => !value.Contains('\0') && Utf8.GetByteCount(value) < 64 ? value
             : throw new FormatException("A PostgreSQL name must fit in 63 UTF-8 bytes and contain no NUL.");
 
-
     private void RegisterNetwork<T>(int oid, Func<IPAddress, int, T> create) where T : PgNetwork
         => Register<T>(new PgType(oid, -1, -1),
             _ => new Text.ValueHandler<T>(NetworkCodec.Format, s => NetworkCodec.Parse(s, create)),

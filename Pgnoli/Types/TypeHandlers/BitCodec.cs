@@ -31,11 +31,11 @@ internal sealed class BitCodec<T> where T : PgBitString
     public byte[] Encode(T value)
     {
         var bits = Format(value);
-        var bytes = new byte[4 + (bits.Length + 7) / 8];
+        var bytes = new byte[4 + ((bits.Length + 7) / 8)];
         BinaryPrimitives.WriteInt32BigEndian(bytes, bits.Length);
         for (int i = 0; i < bits.Length; i++)
             if (bits[i] == '1')
-                bytes[4 + i / 8] |= (byte)(128 >> (i % 8));
+                bytes[4 + (i / 8)] |= (byte)(128 >> (i % 8));
         return bytes;
     }
 
@@ -50,7 +50,7 @@ internal sealed class BitCodec<T> where T : PgBitString
         return create(string.Create(count, bytes, (chars, source) =>
         {
             for (int i = 0; i < chars.Length; i++)
-                chars[i] = (source[4 + i / 8] & (128 >> (i % 8))) == 0 ? '0' : '1';
+                chars[i] = (source[4 + (i / 8)] & (128 >> (i % 8))) == 0 ? '0' : '1';
         }));
     }
 }
