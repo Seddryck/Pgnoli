@@ -59,6 +59,8 @@ namespace Pgnoli.Testing.Messages.Backend
         [TestCase("52000000060000520000000800000000", typeof(BufferOverflowException))]
         [TestCase("520000000800000005", typeof(BufferOverflowException))]
         [TestCase("74000000060001", typeof(BufferOverflowException))]
+        [TestCase("7400000006FFFF", typeof(BufferOverflowException))]
+        [TestCase("740000000A000000000017", typeof(MessageNotFullyConsumedException))]
         public void RejectsInvalidFrames(string hex, Type error)
             => Assert.Throws(error, () => new BackendParser(new StubContext()).Parse(Convert.FromHexString(hex)));
 
