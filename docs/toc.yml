@@ -16,6 +16,8 @@
   href: design.md
 - name: Compatibility
   items:
+  - name: Status and limitations
+    href: compatibility.md
   - name: Protocol messages
     href: messages-matrix.md
   - name: PostgreSQL types
