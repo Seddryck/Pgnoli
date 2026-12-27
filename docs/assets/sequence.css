@@ -1,0 +1,49 @@
+.exchange {
+  max-width: 39rem;
+  margin: 1.5rem auto;
+  padding: .8rem 1rem;
+  border-radius: .6rem;
+  background: color-mix(in srgb, currentColor 5%, transparent);
+}
+.exchange .peers { display: flex; justify-content: space-between; gap: .75rem; }
+.exchange ol {
+  margin: .5rem 1.3rem;
+  padding: .25rem 0;
+  border-inline: 2px dashed var(--bs-secondary-color, #84949f);
+  list-style: none;
+}
+.exchange li {
+  position: relative;
+  text-align: center;
+  padding-bottom: .6rem;
+  margin-bottom: .8rem;
+  border-bottom: 2px solid currentColor;
+  overflow-wrap: anywhere;
+}
+.exchange li::after {
+  content: "";
+  position: absolute;
+  bottom: -.37rem;
+  width: .62rem;
+  height: .62rem;
+  border-right: 2px solid;
+  border-top: 2px solid;
+}
+.exchange .frontend::after { right: 0; transform: rotate(45deg); }
+.exchange .backend::after { left: 0; transform: rotate(-135deg); }
+.exchange a { font-weight: 600; padding: .15rem; }
+.exchange a:focus-visible { outline: 3px solid currentColor; outline-offset: 2px; }
+.exchange small { display: block; }
+@media (min-width: 32rem) {
+  .exchange li span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
+@media (max-width: 31.99rem) {
+  .exchange ol { margin-inline: .5rem; }
+  .exchange li span { display: block; font-size: .85rem; }
+}

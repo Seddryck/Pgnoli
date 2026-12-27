@@ -2,6 +2,7 @@
 import argparse
 from snippets import expand
 from messages import render_messages
+from diagrams import render_exchanges
 from api_reference import generate
 from compatibility import matrices, resolve
 from html.parser import HTMLParser
@@ -68,12 +69,17 @@ def main():
     page = stage / "quickstart.md"
     page.write_text(page.read_text(encoding="utf-8").replace("{{version}}", manifest["version"]), encoding="utf-8")
     matrices(stage, manifest, data)
-    render_messages(stage, manifest, data)
+    anchors = render_messages(stage, manifest, data)
+    render_exchanges(stage, anchors)
     expand(stage, ROOT / "Pgnoli.ConsumerTests")
     generate(stage, manifest, data, args.archive, download)
     subprocess.run(["dotnet", "docfx", "build", str(stage / "docfx.json"),
                     "--warningsAsErrors"], cwd=ROOT, check=True)
     site = OUT / "web/Pgnoli"
+    tutorial = site / "tutorials.html"
+    html = tutorial.read_text(encoding="utf-8")
+    tutorial.write_text(html.replace("</head>", '<link rel="stylesheet" href="assets/sequence.css"></head>'),
+                        encoding="utf-8")
     check_links(site)
     if args.serve:
         import http.server

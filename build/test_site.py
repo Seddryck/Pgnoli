@@ -4,6 +4,7 @@ import unittest
 
 from site_build import check_links
 from snippets import expand
+from diagrams import diagram
 
 
 class SampleTest(unittest.TestCase):
@@ -20,6 +21,20 @@ class SampleTest(unittest.TestCase):
             (root / "Example.cs").write_text(body)
             expand(root, root)
             self.assertIn("```csharp\nreturn 42;\n```", page.read_text())
+
+
+class DiagramTest(unittest.TestCase):
+    def test_simple_exchange_order_and_keyboard_links(self):
+        names = "Query RowDescription DataRow CommandComplete ReadyForQuery"
+        anchors = {n: ("frontend-" if n == "Query" else "backend-") + n.lower() for n in names.split()}
+        html = diagram(names, anchors)
+        self.assertIn("<ol ", html)
+        self.assertEqual(html.count('<a href="messages.md#'), 5)
+        self.assertEqual(html.count("Pgnoli server → Client"), 4)
+        offsets = [html.index("#" + a) for a in anchors.values()]
+        self.assertEqual(offsets, sorted(offsets))
+        with self.assertRaisesRegex(ValueError, "Unknown"):
+            diagram("Query Unknown", anchors)
 
 
 class LinkTest(unittest.TestCase):

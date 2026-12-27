@@ -17,6 +17,11 @@ a network client. [Authentication messages](authentication-matrix.md) carry the
 exchange. Send Ok only after accepting the peer. Send a fatal ErrorResponse and
 disconnect on failure. Report the negotiated parameters before signaling idle.
 
+Follow the arrows or tab through the message links in order. The optional
+challenge and password travel only when the host requires that exchange.
+
+{{sequence:SslRequest:optional-before-startup Startup CleartextPassword:optional-challenge Password:if-challenged Ok ParameterStatus:repeat-for-each-setting ReadyForQuery}}
+
 {{sample:imports session-imports startup}}
 
 Expect `Startup Ok ParameterStatus ReadyForQuery`. Keep the same parser and output
@@ -26,6 +31,12 @@ list for the following commands. Each ReadyForQuery here carries idle status.
 
 Route the recognized SQL to a constant. Send a schema, then one row per result
 and one completion tag. An unsupported request gets an error and returns to idle.
+
+{{sequence:Query RowDescription DataRow:repeat-for-each-row CommandComplete ReadyForQuery}}
+
+For the unsupported command the error path is shorter.
+
+{{sequence:Query ErrorResponse ReadyForQuery}}
 
 {{sample:simple}}
 
@@ -57,6 +68,12 @@ finishes. A [Flush](messages-matrix.md#frontend-flush) asks the host to deliver
 buffered output immediately. It has no response of its own and leaves the
 extended cycle open until Sync.
 
+{{sequence:Parse ParseComplete Bind BindComplete Describe:optional-portal-description RowDescription:if-described Execute DataRow:repeat-for-each-row CommandComplete Sync ReadyForQuery}}
+
+For example, if Bind fails after a valid Parse, recovery follows this path.
+
+{{sequence:Parse ParseComplete Bind ErrorResponse Sync:skip-until-Sync ReadyForQuery}}
+
 {{sample:extended}}
 
 Expect `Parse ParseComplete Bind BindComplete Describe RowDescription Execute DataRow CommandComplete Sync ReadyForQuery`.
@@ -76,3 +93,19 @@ present string of zero bytes.
 Expect `Query RowDescription DataRow DataRow DataRow CommandComplete ReadyForQuery`.
 The values are (42, answer), (43, NULL) and (44, empty string). The tag is
 `SELECT 3`. See [serializer reuse](design.md#reusing-a-row-serializer).
+
+## Other query paths
+
+An empty simple query returns to idle without a command tag.
+
+{{sequence:Query:empty-SQL EmptyQueryResponse ReadyForQuery}}
+
+A prepared statement with no result columns still has a parameter description.
+The client can finish the cycle without executing the statement.
+
+{{sequence:Parse ParseComplete Describe:statement ParameterDescription NoData Sync ReadyForQuery}}
+
+With a portal already bound, the client can request one row and flush pending
+output. If more rows are available, it can resume the same portal before Sync.
+
+{{sequence:Execute:one-row Flush DataRow PortalSuspended Execute:remaining-rows DataRow:repeat-for-each-row CommandComplete Sync ReadyForQuery}}
