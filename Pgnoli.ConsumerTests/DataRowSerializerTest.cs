@@ -29,6 +29,7 @@ public class DataRowSerializerTest
         var expected = Convert.FromHexString(hex);
         Assert.That(rows.Build('é', 'é', 42).GetBytes(), Is.EqualTo(expected));
         Assert.That(rows.Read(expected).Payload.Values, Is.EqualTo(new object[] { 'é', 'é', 42 }));
+        Assert.Throws<FormatException>(() => rows.Build('\0', 'x', 43));
         var next = rows.Build(null, '\0', 43).GetBytes();
         Assert.That(rows.Read(next).Payload.Values, Is.EqualTo(new object?[] { null, '\0', 43 }));
     }

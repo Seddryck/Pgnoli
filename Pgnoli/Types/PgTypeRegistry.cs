@@ -50,8 +50,12 @@ public sealed class PgTypeRegistry
         var bpchar = new BpChar();
         defaults.Add(typeof(char), bpchar);
         mappings.Add(bpchar.DataTypeObjectId, new Mapping(typeof(char), bpchar,
-            (_, modifier) => modifier == BpChar.SingleCharacter ? new Text.CharTypeHandler() : new Text.StringTypeHandler(),
-            modifier => modifier == BpChar.SingleCharacter ? new Binary.CharTypeHandler() : new Binary.StringTypeHandler()));
+            (_, modifier) => modifier == BpChar.SingleCharacter
+                ? new Text.CharTypeHandler()
+                : new Text.StringTypeHandler(ValidateText),
+            modifier => modifier == BpChar.SingleCharacter
+                ? new Binary.CharTypeHandler()
+                : new Binary.StringTypeHandler(ValidateText)));
         Register<bool>(new Bool(), _ => new Text.BooleanTypeHandler(), () => new Binary.BooleanTypeHandler());
         Register<short>(new Smallint(), _ => new Text.ShortTypeHandler(), () => new Binary.ShortTypeHandler());
         Register<int>(new Int(), _ => new Text.IntTypeHandler(), () => new Binary.IntTypeHandler());
@@ -127,7 +131,7 @@ public sealed class PgTypeRegistry
 
     internal static readonly System.Text.UTF8Encoding Utf8 = new(false, true);
 
-    private static string ValidateText(string value)
+    internal static string ValidateText(string value)
         => !value.Contains('\0') ? value : throw new FormatException("PostgreSQL text cannot contain NUL.");
 
     private static string ValidateName(string value)
