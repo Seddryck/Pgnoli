@@ -272,7 +272,11 @@ See the [results exchange](tutorials.md#returning-result-sets).
 
 Report failure in place of completion. Return to idle after simple query recovery or wait for Sync in extended flow.
 
-**Payload**  Each field has a one-byte key and string. S severity, C SQLSTATE, M message, optional extra fields, final zero. The fixture uses the library severity spelling Error.
+**Payload**  Each field has a one-byte key and string. S severity, C SQLSTATE,
+M message, optional extra fields, final zero. The writer emits uppercase severity
+names such as ERROR. The reader accepts older mixed-case spellings and uses the
+invariant V field when available. Translated S text is retained in
+`Payload.LocalizedSeverity`.
 
 Build with `ErrorResponse.Error("0A000", "x").Build()` and serialize with `GetBytes()`.
 See the [errors exchange](tutorials.md#simple-query).

@@ -53,6 +53,9 @@ namespace Pgnoli.Testing.Messages.Backend
 
         [TestCase("", typeof(BufferEmptyException))]
         [TestCase("FF00000004", typeof(MessageUnexpectedCodeException))]
+        [TestCase("450000001353343200433232303030004D780000", typeof(InvalidDataException))]
+        [TestCase("45000000145342414400433232303030004D780000", typeof(InvalidDataException))]
+        [TestCase("450000001B53464154414C005642414400433232303030004D780000", typeof(InvalidDataException))]
         [TestCase("430000000E53454C454354202D3100", typeof(InvalidDataException))]
         [TestCase("430000001E434F505920313834343637343430373337303935353136313600", typeof(InvalidDataException))]
         [TestCase("430000000B424547494E0000", typeof(MessageNotFullyConsumedException))]
@@ -80,6 +83,32 @@ namespace Pgnoli.Testing.Messages.Backend
             Assert.That(result.Payload.Label, Is.EqualTo(label));
             Assert.That(result.Read(), Is.EqualTo(bytes.Length));
             Assert.That(MessageSerializer.Serialize(result), Is.EqualTo(bytes));
+        }
+
+        [TestCase("4500000016534552524F5200433232303030004D780000", ErrorSeverity.Error)]
+        [TestCase("450000001653464154414C00433232303030004D780000", ErrorSeverity.Fatal)]
+        [TestCase("45000000165350414E494300433232303030004D780000", ErrorSeverity.Panic)]
+        public void StandardErrorSeverities(string hex, ErrorSeverity severity)
+        {
+            var bytes = Convert.FromHexString(hex);
+            var result = (ErrorResponse)new BackendParser(new StubContext()).Parse(bytes);
+            Assert.That(result.Payload.Severity, Is.EqualTo(severity));
+            Assert.That(result.Payload.SqlState, Is.EqualTo("22000"));
+            Assert.That(result.Payload.Message, Is.EqualTo("x"));
+            Assert.That(result.Read(), Is.EqualTo(bytes.Length));
+            Assert.That(MessageSerializer.Serialize(result), Is.EqualTo(bytes));
+        }
+
+        [TestCase("45000000265345525245555200564552524F5200433232303030004D78004464657461696C0000")]
+        [TestCase("4500000026564552524F52005345525245555200433232303030004D78004464657461696C0000")]
+        public void NonlocalizedSeverityWorksInEitherFieldOrder(string hex)
+        {
+            var result = (ErrorResponse)new BackendParser(new StubContext()).Parse(Convert.FromHexString(hex));
+            Assert.That(result.Payload.Severity, Is.EqualTo(ErrorSeverity.Error));
+            Assert.That(result.Payload.OptionalMessages['V'], Is.EqualTo("ERROR"));
+            Assert.That(result.Payload.OptionalMessages['D'], Is.EqualTo("detail"));
+            Assert.That(MessageSerializer.Serialize(result), Is.EqualTo(Convert.FromHexString(
+                "45000000265345525245555200564552524F5200433232303030004D78004464657461696C0000")));
         }
 
         [TestCase("4900000004", typeof(EmptyQueryResponse))]

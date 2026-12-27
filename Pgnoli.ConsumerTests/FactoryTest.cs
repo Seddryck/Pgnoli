@@ -12,6 +12,13 @@ namespace Pgnoli.ConsumerTests;
 public class FactoryTest
 {
     [Test]
+    public void ErrorBuilderWritesStandardSeverity()
+    {
+        var error = ErrorResponse.Error("22000", "x").Build();
+        Assert.That(error.GetBytes(), Is.EqualTo(Convert.FromHexString("4500000016534552524F5200433232303030004D780000")));
+    }
+
+    [Test]
     public void CompletionsDistinguishAbsentZeroAndLargeCounts()
     {
         var begin = CommandComplete.Create("BEGIN");

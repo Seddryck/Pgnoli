@@ -55,7 +55,7 @@ public sealed class CompatibilityTest : IMessageContext
         yield return (new DataRowSerializer(FieldDescriptions, TypeHandlerFactory).Build(42), "440000000C0001000000023432");
         yield return (PortalSuspended.Create(), "7300000004");
         yield return (CommandComplete.Create("BEGIN"), "430000000A424547494E00");
-        yield return (ErrorResponse.Error("0A000", "x").Build(), "4500000016534572726F7200433041303030004D780000");
+        yield return (ErrorResponse.Error("0A000", "x").Build(), "4500000016534552524F5200433041303030004D780000");
     }
 
     private object[] ProbeMessages()

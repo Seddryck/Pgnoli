@@ -5,12 +5,12 @@
 50		Length = 50
 83		S =>	Severity
 87		W
-97		a
-114		r
-110		n
-105		i
-110		n
-103		g
+65		A
+82		R
+78		N
+73		I
+78		N
+71		G
 0
 67		C	=> Code
 83		S

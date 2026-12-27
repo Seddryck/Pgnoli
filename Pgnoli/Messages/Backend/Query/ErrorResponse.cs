@@ -1,12 +1,12 @@
 using System.Collections.ObjectModel;
-using System.Text;
-using System.Xml.Linq;
 
 namespace Pgnoli.Messages.Backend.Query
 {
     public sealed class ErrorResponse : CodeMessage
     {
         public const char Code = 'E';
+        private static readonly Dictionary<string, ErrorSeverity> Severities =
+            Enum.GetValues<ErrorSeverity>().ToDictionary(value => value.ToString(), StringComparer.OrdinalIgnoreCase);
 
         public ErrorResponsePayload Payload { get; private set; }
 
@@ -18,37 +18,55 @@ namespace Pgnoli.Messages.Backend.Query
 
         protected internal override void WritePayload(Buffer buffer)
         {
-            foreach (var item in Payload.OptionalMessages
-                .Prepend(new KeyValuePair<char, string>('M', Payload.Message))
-                .Prepend(new KeyValuePair<char, string>('C', Payload.SqlState))
-                .Prepend(new KeyValuePair<char, string>('S', Enum.GetName(typeof(ErrorSeverity), Payload.Severity)!)))
+            void WriteField(char key, string value)
             {
-                buffer.WriteAsciiChar(item.Key);
-                buffer.WriteString(item.Value);
-                buffer.WriteByte(0);
+                buffer.WriteAsciiChar(key);
+                buffer.WriteCString(value);
             }
+
+            var severity = Enum.GetName(Payload.Severity)?.ToUpperInvariant()
+                ?? throw new InvalidDataException("Unknown error severity.");
+            WriteField('S', Payload.LocalizedSeverity ?? severity);
+            if (Payload.OptionalMessages.ContainsKey('V'))
+                WriteField('V', severity);
+            WriteField('C', Payload.SqlState);
+            WriteField('M', Payload.Message);
+            foreach (var (key, value) in Payload.OptionalMessages)
+                if (key != 'V')
+                    WriteField(key, value);
             buffer.WriteByte(0);
         }
 
         protected internal override void ReadPayload(Buffer buffer)
         {
             var options = new Dictionary<char, string>();
-            Payload = new ErrorResponsePayload(default, string.Empty, string.Empty, new ReadOnlyDictionary<char, string>(options));
+            string? displaySeverity = null;
+            string sqlState = string.Empty, message = string.Empty;
             var key = buffer.ReadAsciiChar();
             while (key != '\0')
             {
                 var value = buffer.ReadStringUntilNullTerminator();
                 switch (key)
                 {
-                    case 'S': Payload = Payload with { Severity = (ErrorSeverity)Enum.Parse(typeof(ErrorSeverity), value) }; break;
-                    case 'C': Payload = Payload with { SqlState = value }; break;
-                    case 'M': Payload = Payload with { Message = value }; break;
+                    case 'S': displaySeverity = value; break;
+                    case 'C': sqlState = value; break;
+                    case 'M': message = value; break;
                     default:
                         options.Add(key, value);
                         break;
                 }
                 key = buffer.ReadAsciiChar();
             }
+
+            // S may be translated. V is the invariant spelling and can occur after S.
+            var name = options.GetValueOrDefault('V') ?? displaySeverity;
+            if (name == null || !Severities.TryGetValue(name, out var severity))
+                throw new InvalidDataException("Missing or unknown error severity.");
+            Payload = new ErrorResponsePayload(severity, sqlState, message, new ReadOnlyDictionary<char, string>(options))
+            {
+                LocalizedSeverity = displaySeverity != null && !Severities.ContainsKey(displaySeverity)
+                    ? displaySeverity : null
+            };
         }
 
         public static ErrorResponseBuilder Error(string sqlState, string message)
@@ -76,7 +94,9 @@ namespace Pgnoli.Messages.Backend.Query
            => new(ErrorSeverity.Log, sqlState, message);
 
         public record struct ErrorResponsePayload(ErrorSeverity Severity, string SqlState, string Message, IReadOnlyDictionary<char, string> OptionalMessages)
-        { }
+        {
+            public string? LocalizedSeverity { get; internal init; } = null;
+        }
 
         public class ErrorResponseBuilder : IMessageBuilder<ErrorResponse>
         {
