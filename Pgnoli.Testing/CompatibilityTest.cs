@@ -221,6 +221,15 @@ public sealed class CompatibilityTest : IMessageContext
     }
 
     [Test]
+    public void EmptySelectRetainsItsCount()
+    {
+        var bytes = Convert.FromHexString("430000000D53454C454354203000");
+        Assert.That(CommandComplete.Create("SELECT", 0UL).GetBytes(), Is.EqualTo(bytes));
+        var parsed = (CommandComplete)new BackendParser(this).Parse(bytes);
+        Assert.That(parsed.Payload.AffectedRows, Is.EqualTo(0UL));
+    }
+
+    [Test]
     public void VerifyInventory()
     {
         var messages = ProbeMessages();

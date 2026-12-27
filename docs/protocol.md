@@ -225,3 +225,16 @@ The dispatcher and all four handlers ship in Pgnoli.
 
 To bypass these hooks, use the [connection loop](#replace-the-connection-loop)
 above with `ProtocolStateMachine`, or drive the parsers and serializers directly.
+
+### Streaming query handlers
+
+Return `QueryResult.Stream(async (output, ct) => { ... })` from either execution
+hook. Await each `output.WriteAsync(frame, ct)` before producing the next row.
+For Query, stream descriptions, rows and completed statements. For Execute,
+stream only rows using the bound portal fields. Return the command tag in
+`QueryResult.Complete(tag)` or suspend with `QueryResult.Suspend()`. Return
+`QueryResult.Fail(error)` for a recoverable failure even after partial output.
+The dispatcher delivers the error once and applies the usual readiness rules.
+Keep output inside the callback and let cancellation and transport exceptions propagate.
+
+For the optional server writer see [Writing results with Pgnoli.Server](design.md#writing-results-with-pgnoliserver).

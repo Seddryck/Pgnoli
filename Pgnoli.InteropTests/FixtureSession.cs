@@ -1,3 +1,4 @@
+using Pgnoli.Server;
 using Pgnoli.Handlers;
 using Pgnoli.Messages;
 using Pgnoli.Messages.Backend.Handshake;
@@ -105,76 +106,56 @@ internal sealed class FixtureSession : IDisposable
     }
 
     private QueryResult ExecuteResult(Result target, bool simple)
-    {
-        var frames = Run(target, simple).ToArray();
-        return frames.LastOrDefault() is ErrorResponse error
-            ? QueryResult.Fail(error, frames[..^1])
-            : QueryResult.Complete(frames);
-    }
-
-    private ErrorResponse Fail(string sqlState, string message)
-    {
-        if (Session.Status == TransactionStatus.InTransaction)
-            Session.ReportTransaction(TransactionStatus.FailedTransaction);
-        return ErrorResponse.Error(sqlState, message).Build();
-    }
-
-    private CommandComplete EndTransaction(string sql)
-    {
-        var tag = Session.Status == TransactionStatus.FailedTransaction ? "ROLLBACK" : sql.ToUpperInvariant();
-        Session.ReportTransaction(TransactionStatus.Idle);
-        return CommandComplete.Create(tag);
-    }
-
-    private IEnumerable<Message> Run(Result portal, bool simple)
-    {
-        var schema = portal.Schema();
-        var formats = schema == null ? "" : string.Join(",", schema.Payload.Fields.Select(f => f.FormatCode));
-        Trace.Add($"{(simple ? "simple" : "extended")} {portal.Sql} [{formats}]");
-        if (Session.Status == TransactionStatus.FailedTransaction && portal.Sql is not ("rollback" or "commit"))
+        => PgResponseWriter.Stream(async (response, ct) =>
         {
-            yield return Fail("25P02", "current transaction is aborted, commands ignored until end of transaction block");
-            yield break;
-        }
+            var schema = target.Schema();
+            var formats = schema == null ? "" : string.Join(",", schema.Payload.Fields.Select(f => f.FormatCode));
+            Trace.Add($"{(simple ? "simple" : "extended")} {target.Sql} [{formats}]");
+            if (Session.Status == TransactionStatus.FailedTransaction && target.Sql is not ("rollback" or "commit"))
+            {
+                await response.ErrorAsync("25P02", "current transaction is aborted, commands ignored until end of transaction block", ct);
+                return;
+            }
 
-        switch (portal.Sql)
-        {
-            case "begin":
-                Session.ReportTransaction(TransactionStatus.InTransaction);
-                yield return CommandComplete.Create("BEGIN");
-                yield break;
-            case "commit" or "rollback":
-                yield return EndTransaction(portal.Sql);
-                yield break;
-            case "select 1/$1" or "select 1/0":
-                yield return Fail("22012", "division by zero");
-                yield break;
-        }
+            switch (target.Sql)
+            {
+                case "begin":
+                    Session.ReportTransaction(TransactionStatus.InTransaction);
+                    await response.CompleteAsync("BEGIN", ct);
+                    return;
+                case "commit" or "rollback":
+                    var tag = Session.Status == TransactionStatus.FailedTransaction ? "ROLLBACK" : target.Sql.ToUpperInvariant();
+                    Session.ReportTransaction(TransactionStatus.Idle);
+                    await response.CompleteAsync(tag, ct);
+                    return;
+                case "select 1/$1" or "select 1/0":
+                    if (Session.Status == TransactionStatus.InTransaction)
+                        Session.ReportTransaction(TransactionStatus.FailedTransaction);
+                    await response.ErrorAsync("22012", "division by zero", ct);
+                    return;
+                case "select 42":
+                    await response.WriteScalarAsync("answer", 42, ct);
+                    return;
+            }
 
+            await WriteSamplesAsync(response, target.Sql, schema, ct);
+        });
+
+    private static async ValueTask WriteSamplesAsync(PgResponseWriter response, string sql,
+        RowDescription? schema, CancellationToken ct)
+    {
         if (schema == null)
-            throw new InvalidDataException("Unknown fixture SQL " + portal.Sql);
-        if (simple)
-            yield return schema;
-        foreach (var reply in SelectRows(portal.Sql, schema))
-            yield return reply;
-    }
-
-    private IEnumerable<Message> SelectRows(string sql, RowDescription schema)
-    {
-        var rows = Session.UseRows(schema.Payload.Fields);
-        if (sql == "select 42")
+            throw new InvalidDataException("Unknown fixture SQL " + sql);
+        var builder = response.ResultSet();
+        foreach (var field in schema.Payload.Fields)
+            builder.With(field);
+        await using var rows = await builder.BeginAsync(ct);
+        if (!sql.EndsWith("where false"))
         {
-            yield return rows.Build(42);
-            yield return CommandComplete.Select(1).Build();
+            await rows.WriteRowAsync(ct, 1, "café 東京", 12.345678m);
+            await rows.WriteRowAsync(ct, 2, null, -0.00001m);
+            await rows.WriteRowAsync(ct, 3, "", 3.14159m);
         }
-        else if (sql.EndsWith("where false"))
-            yield return CommandComplete.Select(0).Build();
-        else
-        {
-            yield return rows.Build(1, "café 東京", 12.345678m);
-            yield return rows.Build(2, null, -0.00001m);
-            yield return rows.Build(3, "", 3.14159m);
-            yield return CommandComplete.Select(3).Build();
-        }
+        await rows.CompleteAsync(ct);
     }
 }

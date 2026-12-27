@@ -1,0 +1,192 @@
+using Pgnoli.Handlers;
+using Pgnoli.Messages;
+using Pgnoli.Messages.Backend.Query;
+using Pgnoli.Messages.Frontend.Handshake;
+using Pgnoli.Messages.Frontend.Query;
+using Pgnoli.Server;
+
+namespace Pgnoli.Testing;
+
+public sealed class PgResponseWriterTest
+{
+    private sealed class Sink : IMessageOutput
+    {
+        public readonly List<string> Frames = new();
+        public Func<ValueTask>? OnRow;
+        public ValueTask WriteAsync(Message message, CancellationToken token)
+        {
+            Frames.Add(Convert.ToHexString(message.GetBytes()));
+            return message is DataRow && OnRow != null ? OnRow() : default;
+        }
+        public ValueTask FlushAsync(CancellationToken token) => default;
+        public string Tags => string.Concat(Frames.Select(hex => (char)Convert.ToByte(hex[..2], 16)));
+    }
+
+    private sealed class Login : AuthenticationHandler
+    {
+        public override ValueTask<AuthenticationResult> AuthenticateAsync(SessionContext session, Message request,
+            CancellationToken token) => new(AuthenticationResult.Accept());
+    }
+
+    private sealed class Simple : SimpleQueryHandler
+    {
+        public Func<PgResponseWriter, CancellationToken, ValueTask> Write = null!;
+        public override ValueTask<QueryResult> ExecuteAsync(SessionContext session, Query query, CancellationToken token)
+            => new(PgResponseWriter.Stream(Write));
+    }
+
+    private static async Task Run(Sink sink, Func<PgResponseWriter, CancellationToken, ValueTask> write,
+        CancellationToken token = default)
+    {
+        using var dispatcher = new MessageDispatcher(sink, authentication: new Login(), simple: new Simple { Write = write });
+        await dispatcher.DispatchAsync(Startup.Message("u", "d").Build());
+        sink.Frames.Clear();
+        await dispatcher.DispatchAsync(Query.Create("x"), token);
+    }
+
+    [Test]
+    public async Task MultipleStatementsAndMixedFormats()
+    {
+        var sink = new Sink();
+        await Run(sink, async (response, ct) =>
+        {
+            await response.WriteResultAsync(Array.Empty<int>(), s => s.Column("n", n => n), ct);
+            await response.WriteScalarAsync("n", 42, ct);
+            await using var rows = await response.ResultSet().With<int>("i", EncodingFormat.Binary)
+                .With(new FieldDescription("s", 0, 0, new Pgnoli.Types.PgTypes.PgType(25, -1, -1), EncodingFormat.Text)).BeginAsync(ct);
+            await rows.WriteRowAsync(ct, 1, null);
+            await rows.WriteRowAsync(ct, 2, "");
+            await rows.CompleteAsync(ct);
+            Assert.Throws<InvalidOperationException>(() => rows.CompleteAsync(ct));
+            Assert.ThrowsAsync<InvalidOperationException>(async () => await rows.WriteRowAsync(ct, 3, ""));
+            await response.CompleteAsync("CREATE TABLE", ct);
+            await response.CompleteAsync("UPDATE", 12, ct);
+        });
+        Assert.That(sink.Tags, Is.EqualTo("TCTDCTDDCCCZ"));
+        Assert.That(sink.Frames[1], Is.EqualTo("430000000D53454C454354203000"));
+        Assert.That(sink.Frames[3], Is.EqualTo("440000000C0001000000023432"));
+        Assert.That(sink.Frames[4], Is.EqualTo("430000000D53454C454354203100"));
+        Assert.That(sink.Frames[6], Is.EqualTo("440000001200020000000400000001FFFFFFFF"));
+        Assert.That(sink.Frames[7], Is.EqualTo("44000000120002000000040000000200000000"));
+        Assert.That(sink.Frames[8], Is.EqualTo("430000000D53454C454354203200"));
+        Assert.That(sink.Frames[9], Is.EqualTo("4300000011435245415445205441424C4500"));
+        Assert.That(sink.Frames[10], Is.EqualTo("430000000E55504441544520313200"));
+    }
+
+    [Test]
+    public async Task BackpressureStopsEnumeration()
+    {
+        int produced = 0;
+        async IAsyncEnumerable<int> Source()
+        {
+            await Task.Yield();
+            while (produced < 10000)
+                yield return ++produced;
+        }
+
+        var gate = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var started = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var sink = new Sink { OnRow = () => { started.TrySetResult(true); return new ValueTask(gate.Task); } };
+        var task = Run(sink, (response, ct) => response.WriteResultAsync(Source(), s => s.Column("n", n => n), ct));
+        await started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.That(produced, Is.EqualTo(1));
+        gate.SetResult(true);
+        await task;
+        Assert.That(sink.Frames, Has.Count.EqualTo(10003));
+        Assert.That(sink.Frames[^2], Is.EqualTo("430000001153454C45435420313030303000"));
+    }
+
+    [Test]
+    public async Task ProducerFailureCanEndWithOneApplicationError()
+    {
+        static IEnumerable<int> Source()
+        {
+            yield return 1;
+            throw new FormatException();
+        }
+
+        var sink = new Sink();
+        await Run(sink, async (response, ct) =>
+        {
+            try
+            {
+                await response.WriteResultAsync(Source(), s => s.Column("n", n => n), ct);
+            }
+            catch (FormatException)
+            {
+                await response.ErrorAsync("22000", "Invalid input", ct);
+                Assert.Throws<InvalidOperationException>(() => response.ErrorAsync("22000", "Duplicate", ct));
+            }
+        });
+        Assert.That(sink.Tags, Is.EqualTo("TDEZ"));
+    }
+
+    [TestCase("cancel", typeof(OperationCanceledException))]
+    [TestCase("write", typeof(IOException))]
+    [TestCase("dispose", typeof(InvalidOperationException))]
+    [TestCase("type", typeof(InvalidCastException))]
+    [TestCase("count", typeof(ArgumentException))]
+    [TestCase("producer", typeof(FormatException))]
+    public void PartialFailureNeverCompletes(string reason, Type exception)
+    {
+        using var cancellation = new CancellationTokenSource();
+        var sink = new Sink();
+        if (reason == "write")
+            sink.OnRow = () => throw new IOException();
+        Assert.ThrowsAsync(exception, () => Run(sink, async (response, ct) =>
+        {
+            await using var rows = await response.ResultSet().With<int>("n").BeginAsync(ct);
+            await rows.WriteRowAsync(ct, 1);
+            switch (reason)
+            {
+                case "cancel": cancellation.Cancel(); await rows.CompleteAsync(ct); break;
+                case "producer": throw new FormatException();
+                case "type": await rows.WriteRowAsync(ct, "1"); break;
+                case "count": await rows.WriteRowAsync(ct); break;
+            }
+        }, cancellation.Token));
+        Assert.That(sink.Tags, Is.EqualTo("TD"));
+    }
+
+    private sealed class Extended : ExtendedQueryHandler
+    {
+        private int calls;
+        public override ValueTask<Preparation> PrepareAsync(SessionContext session, Parse parse, CancellationToken token)
+            => new(new Preparation(new[] { FieldDescription.Int("n", EncodingFormat.Text) }));
+
+        public override ValueTask<QueryResult> ExecuteAsync(SessionContext session, Execute execute, CancellationToken token)
+            => new(PgResponseWriter.Stream(async (response, ct) =>
+            {
+                await using var rows = await response.BeginPortalAsync(ct);
+                await rows.WriteRowAsync(ct, ++calls);
+                if (calls == 1) await rows.SuspendAsync(ct);
+                else if (calls == 2) await rows.CompleteAsync(ct);
+                else await response.ErrorAsync("42601", "x", ct);
+            }));
+    }
+
+    [Test]
+    public async Task PortalUsesDescribeAndRecoversOnceAtSync()
+    {
+        var sink = new Sink();
+        using var dispatcher = new MessageDispatcher(sink, authentication: new Login(), extended: new Extended());
+        await dispatcher.DispatchAsync(Startup.Message("u", "d").Build());
+        sink.Frames.Clear();
+        await dispatcher.DispatchAsync(Parse.Sql("x").Build());
+        var bind = Bind.UnnamedPortal.WithResultFormat(EncodingFormat.Binary).Build();
+        await dispatcher.DispatchAsync(bind);
+        await dispatcher.DispatchAsync(Describe.UnnamedPortal.Build());
+        var execute = Execute.Create("", 1);
+        await dispatcher.DispatchAsync(execute);
+        await dispatcher.DispatchAsync(execute);
+        Assert.That(sink.Tags, Is.EqualTo("12TDsDC"));
+        Assert.That(sink.Frames[3], Is.EqualTo("440000000E00010000000400000001"));
+        Assert.That(sink.Frames[6], Is.EqualTo("430000000D53454C454354203200"));
+        await dispatcher.DispatchAsync(bind);
+        await dispatcher.DispatchAsync(execute);
+        await dispatcher.DispatchAsync(execute);
+        Assert.That(sink.Tags, Is.EqualTo("12TDsDC2DE"));
+        await dispatcher.DispatchAsync(Sync.Create());
+        Assert.That(sink.Tags, Is.EqualTo("12TDsDC2DEZ"));
+    }
+}

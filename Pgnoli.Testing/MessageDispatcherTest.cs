@@ -62,12 +62,34 @@ public class MessageDispatcherTest
             await Task.Yield();
             return query.Payload.Sql switch
             {
+                "stream" => QueryResult.Stream(async (output, ct) =>
+                {
+                    Assert.That(output.Session, Is.SameAs(session));
+                    await output.WriteAsync(CommandComplete.Create("X"), ct);
+                    return QueryResult.Fail(Failure());
+                }),
                 "fail" => QueryResult.Fail(Failure()),
                 "copy" => QueryResult.CopyIn(),
                 "cancel" => throw new OperationCanceledException(token),
                 _ => QueryResult.Complete(CommandComplete.Create("X"))
             };
         }
+    }
+
+    [Test]
+    public async Task StreamingPrecedesOneFailureAndReadiness()
+    {
+        var sink = new Sink();
+        using var dispatcher = new MessageDispatcher(sink, authentication: new LoginHandler(), simple: new Queries());
+        await dispatcher.DispatchAsync(Login);
+        sink.Frames.Clear();
+        await dispatcher.DispatchAsync(Query.Create("stream"));
+        Assert.That(sink.Frames, Is.EqualTo(new[] { Done, Error, Idle, "flush" }));
+
+        sink.FailAt = Done;
+        sink.Frames.Clear();
+        Assert.ThrowsAsync<IOException>(async () => await dispatcher.DispatchAsync(Query.Create("stream")));
+        Assert.That(sink.Frames, Is.EqualTo(new[] { Done }));
     }
 
     private sealed class Extended : ExtendedQueryHandler
