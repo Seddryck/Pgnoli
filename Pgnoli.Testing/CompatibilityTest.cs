@@ -69,8 +69,8 @@ public sealed class CompatibilityTest : IMessageContext
         yield return (Ok.Create(), "520000000800000000");
         yield return (CleartextPassword.Create(), "520000000800000003");
         yield return (MD5Password.Create(new byte[] { 1, 2, 3, 4 }), "520000000C0000000501020304");
-        yield return (NegotiateProtocolVersion.Message(0x00030000).WithOption("_pq.x").Build(),
-            "760000001200030000000000015F70712E7800");
+        yield return (NegotiateProtocolVersion.Message(0x00030000).WithOption("_pq_.x").Build(),
+            "760000001300030000000000015F70715F2E7800");
         yield return (BackendKeyData.Create(1, 2), "4B0000000C0000000100000002");
         yield return (ParameterStatus.Create("client_encoding", "UTF8"), "5300000019636C69656E745F656E636F64696E67005554463800");
         yield return (ReadyForQuery.Create('I'), "5A0000000549");

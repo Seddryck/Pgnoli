@@ -126,7 +126,7 @@ public class FrontendParser
                 Handshake.CancelRequest.RequestCode => new Handshake.CancelRequest(bytes),
                 Handshake.SslRequest.RequestCode => new Handshake.SslRequest(bytes),
                 Handshake.GSSENCRequest.RequestCode => new Handshake.GSSENCRequest(bytes),
-                int version when version >> 16 == 3 => new Handshake.Startup(bytes),
+                int version when version >> 16 is > 0 and < 1234 => new Handshake.Startup(bytes),
                 int request => throw new MessageUnexpectedCodeException("startup request or protocol version", request),
             },
             Authentication.Password.Code    => ExpectedResponse switch

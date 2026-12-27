@@ -5,11 +5,17 @@ using Pgnoli.Messages.Frontend;
 namespace Pgnoli.Server;
 
 /// <summary>Runs a connection including COPY adapters executed by the dispatcher. The host owns both pipes.</summary>
-public static class PgConnection
+public static partial class PgConnection
 {
     /// <summary>Read through EOF or Terminate and dispose the supplied dispatcher on every exit.</summary>
     public static async Task RunAsync(FrontendMessageReader reader, MessageDispatcher dispatcher,
         CancellationToken token = default)
+    {
+        await RunSessionAsync(reader, dispatcher, null, token).ConfigureAwait(false);
+    }
+
+    private static async Task RunSessionAsync(FrontendMessageReader reader, MessageDispatcher dispatcher,
+        Message? initial, CancellationToken token)
     {
         ArgumentNullException.ThrowIfNull(reader);
         ArgumentNullException.ThrowIfNull(dispatcher);
@@ -21,8 +27,9 @@ public static class PgConnection
         {
             using (dispatcher)
             {
-                while (await reader.ReadAsync(token).ConfigureAwait(false) is { } message)
+                while ((initial ?? await reader.ReadAsync(token).ConfigureAwait(false)) is { } message)
                 {
+                    initial = null;
                     var action = await dispatcher.DispatchAsync(message, token).ConfigureAwait(false);
                     if (action == ProtocolAction.Terminate) break;
                     if (action is ProtocolAction.CopyIn or ProtocolAction.CopyOut)

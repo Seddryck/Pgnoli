@@ -16,6 +16,10 @@ with a multiline field, a 40,000-character field, direct Arrow IPC and the
 same IPC bytes in 97-byte writes. It then cancels partial Arrow and CSV
 uploads and completes another CSV upload on that connection.
 
+Run `dotnet test Pgnoli.InteropTests --filter FullyQualifiedName~LibpqTls`
+with Python and Psycopg 3 linked to libpq 18. These separate loopback tests
+use a temporary certificate for SSLRequest and direct TLS.
+
 ## Scenario matrix
 
 | Scenario | Npgsql 10.0.3 | psql 17.6 | pgJDBC 42.7.8 | Psycopg 3.2.10 |

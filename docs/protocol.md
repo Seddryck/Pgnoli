@@ -118,7 +118,8 @@ single-parameter portal exchange from [Processing queries](queries.md).
 
 ## Connection reference
 
-Handle [GSS encryption and cancellation](tutorials.md#gss-encryption) outside
+The [stream connection loop](design.md#startup-transport) handles transport selection.
+In a custom loop handle [GSS encryption and cancellation](tutorials.md#gss-encryption) outside
 the machine. Passing either request directly to `Receive` ends the connection
 with a protocol error.
 
