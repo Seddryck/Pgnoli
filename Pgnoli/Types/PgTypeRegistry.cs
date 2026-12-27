@@ -18,6 +18,8 @@ public sealed class PgTypeRegistry
 
     public PgTypeRegistry()
     {
+        Register<Guid>(new Uuid(), _ => new Text.ValueHandler<Guid>(v => v.ToString("D"), s => Guid.ParseExact(s, "D")),
+            () => new Binary.PayloadHandler<Guid>(UuidCodec.Encode, UuidCodec.Decode, 16));
         Register<string>(new Varchar(), _ => new Text.StringTypeHandler(), () => new Binary.StringTypeHandler());
         Register<char>(new BpChar(), _ => new Text.CharTypeHandler(), () => new Binary.CharTypeHandler());
         Register<bool>(new Bool(), _ => new Text.BooleanTypeHandler(), () => new Binary.BooleanTypeHandler());

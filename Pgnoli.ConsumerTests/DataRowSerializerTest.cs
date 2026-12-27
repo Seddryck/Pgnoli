@@ -13,6 +13,23 @@ public class DataRowSerializerTest
     private static TypeHandlerFactory Settings(string style = "ISO, YMD")
         => new(new DateStyleFactory().Instantiate(style));
 
+    private static void CheckRows(EncodingFormat format, params (int Oid, object Value)[] cases)
+    {
+        var settings = Settings();
+        var fields = cases.Select(c => new FieldDescription("v", 0, 0, settings.Registry.GetTypeByOid(c.Oid), format))
+            .Append(FieldDescription.Int("tail", EncodingFormat.Binary));
+        var rows = new DataRowSerializer(fields, settings);
+        foreach (var missing in new[] { false, true, false })
+        {
+            var values = cases.Select(c => missing ? null : c.Value).Append(42).ToArray();
+            Assert.That(rows.Read(rows.Build(values).GetBytes()).Payload.Values, Is.EqualTo(values));
+        }
+    }
+
+    [TestCase(EncodingFormat.Text)]
+    [TestCase(EncodingFormat.Binary)]
+    public void UuidRows(EncodingFormat format) => CheckRows(format, (2950, Guid.NewGuid()));
+
     [Test]
     public void ReusesOneHandlerPerColumnForBothDirections()
     {
