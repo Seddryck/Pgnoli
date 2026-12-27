@@ -18,14 +18,16 @@ internal static class LoopbackServer
             await writer.WriteAsync(reply, token);
             if (reply is ReadyForQuery)
                 trace("state " + (char)reply.GetBytes()[5]);
+            if (reply is Messages.Backend.Query.ErrorResponse { Payload.SqlState: "57014" } error)
+                trace("error " + error.Payload.SqlState);
             trace("< " + reply.GetType().Name);
         }
 
         public ValueTask FlushAsync(CancellationToken token) => writer.FlushAsync(token);
     }
 
-    public static async Task RunAsync(Func<IMessageOutput, MessageDispatcher> connect,
-        Func<int, CancellationToken, Task> client, Action<string> trace)
+    public static async Task RunAsync(Func<IMessageOutput, FrontendMessageReader, MessageDispatcher> connect,
+        Func<int, CancellationToken, Task> client, Action<string> trace, bool allowDisconnect = false)
     {
         using var listener = new TcpListener(IPAddress.Loopback, 0);
         listener.Start();
@@ -40,7 +42,7 @@ internal static class LoopbackServer
             var input = PipeReader.Create(stream, new StreamPipeReaderOptions(leaveOpen: true));
             var output = PipeWriter.Create(stream, new StreamPipeWriterOptions(leaveOpen: true));
             var reader = new FrontendMessageReader(input, 65536);
-            using var dispatcher = connect(new TracingOutput(new BackendMessageWriter(output), trace));
+            using var dispatcher = connect(new TracingOutput(new BackendMessageWriter(output), trace), reader);
             try
             {
                 while (await reader.ReadAsync(token) is { } request)
@@ -50,7 +52,8 @@ internal static class LoopbackServer
                         return;
                     reader.ExpectedResponse = dispatcher.ExpectedResponse ?? AuthenticationResponse.Password;
                 }
-                throw new EndOfStreamException("Disconnected without Terminate");
+                if (!allowDisconnect)
+                    throw new EndOfStreamException("Disconnected without Terminate");
             }
             finally
             {

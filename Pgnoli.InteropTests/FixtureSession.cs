@@ -13,9 +13,16 @@ internal sealed class FixtureSession : IDisposable
     private SessionContext Session => dispatcher!.Session!;
     public void Dispose() => dispatcher?.Dispose();
 
-    public MessageDispatcher Connect(IMessageOutput output)
-        => dispatcher = new MessageDispatcher(output, authentication: new Login(),
+    private FrontendMessageReader reader = null!;
+
+    public MessageDispatcher Connect(IMessageOutput output, FrontendMessageReader input)
+    {
+        reader = input;
+        return dispatcher = new MessageDispatcher(output, authentication: new Login(),
             simple: new Simple(this), extended: new Extended(this));
+    }
+
+    public Func<string, FrontendMessageReader, QueryResult>? Copy { get; init; }
 
     public List<string> Trace { get; } = [];
 
@@ -83,7 +90,11 @@ internal sealed class FixtureSession : IDisposable
     private sealed class Simple(FixtureSession owner) : SimpleQueryHandler
     {
         public override ValueTask<QueryResult> ExecuteAsync(SessionContext session, Query query, CancellationToken token)
-            => new(owner.ExecuteResult(new Result(Normalize(query.Payload.Sql), []), true));
+        {
+            var sql = Normalize(query.Payload.Sql);
+            return new(sql.StartsWith("copy ") && owner.Copy != null
+                ? owner.Copy(sql, owner.reader) : owner.ExecuteResult(new Result(sql, []), true));
+        }
     }
 
     private sealed class Extended(FixtureSession owner) : ExtendedQueryHandler

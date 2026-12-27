@@ -15,6 +15,7 @@ public sealed class QueryResult
     private QueryResult(Outcome kind, Message[] frames, ErrorResponse? error = null)
         => (Kind, Frames, Error) = (kind, frames.ToArray(), error);
 
+    internal Func<IMessageOutput, CancellationToken, ValueTask<QueryResult>>? CopyAdapter { get; private init; }
     internal Func<QueryOutput, CancellationToken, ValueTask<QueryResult>>? Producer { get; private init; }
 
     /// <summary>Stream a Query or Execute, then return one final outcome to the dispatcher.</summary>
@@ -25,7 +26,17 @@ public sealed class QueryResult
     public static QueryResult Fail(ErrorResponse error, params Message[] preceding)
         => new(Outcome.Fail, preceding, error ?? throw new ArgumentNullException(nameof(error)));
     public static QueryResult Suspend(params Message[] rows) => new(Outcome.Suspend, rows);
+
+    /// <summary>Run an import inside dispatch. The adapter owns the COPY exchange until completion or error.</summary>
+    public static QueryResult CopyIn(Func<IMessageOutput, CancellationToken, ValueTask<QueryResult>> import)
+        => new(Outcome.CopyIn, Array.Empty<Message>()) { CopyAdapter = import ?? throw new ArgumentNullException(nameof(import)) };
+
     public static QueryResult CopyIn() => new(Outcome.CopyIn, Array.Empty<Message>());
+
+    /// <summary>Run a COPY adapter inside dispatch. Write only COPY frames and return one completion or error.</summary>
+    public static QueryResult CopyOut(Func<IMessageOutput, CancellationToken, ValueTask<QueryResult>> export)
+        => new(Outcome.CopyOut, Array.Empty<Message>()) { CopyAdapter = export ?? throw new ArgumentNullException(nameof(export)) };
+
     public static QueryResult CopyOut() => new(Outcome.CopyOut, Array.Empty<Message>());
 }
 

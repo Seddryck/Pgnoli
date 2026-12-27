@@ -186,9 +186,8 @@ execution action. Continue from the current statement without executing it
 again. Write the COPY completion, finish any remaining simple statements
 and call `Succeed()`. On CopyFail or a stream error call `Fail(error)` directly.
 
-These hooks cover sequencing. [COPY codecs](https://github.com/Seddryck/Pgnoli/issues/35),
-[export](https://github.com/Seddryck/Pgnoli/issues/39) and
-[import](https://github.com/Seddryck/Pgnoli/issues/63) are separate work.
+The frontend and backend parsers both decode CopyData and CopyDone.
+The adapter handles client data, done and failure before ordinary dispatch.
 See [PostgreSQL message flow](https://www.postgresql.org/docs/current/protocol-flow.html)
 for the wire exchanges.
 
@@ -222,6 +221,10 @@ The dispatcher and all four handlers ship in Pgnoli.
    The adapter owns COPY frames and payload transfer. After streaming, call
    `EndCopyAsync` once with the final command result or failure. A simple query
    receives readiness immediately. An extended exchange waits for Sync.
+   For [streaming imports](design.md#streaming-copy-from-stdin), return
+   `CopyInStream.Import` with the connection reader.
+   For [chunked exports](design.md#chunked-copy-to-stdout), return
+   `CopyOutStream.Export` instead. It handles the handoff and completion.
 
 To bypass these hooks, use the [connection loop](#replace-the-connection-loop)
 above with `ProtocolStateMachine`, or drive the parsers and serializers directly.

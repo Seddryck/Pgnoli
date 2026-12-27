@@ -118,6 +118,9 @@ public class FrontendParser
                 AuthenticationResponse.SASLResponse => new Authentication.SASLResponse(bytes),
                 _ => throw new InvalidOperationException("Unknown authentication response.")
             },
+            Copy.CopyData.Code              => new Copy.CopyData(bytes),
+            Copy.CopyDone.Code              => new Copy.CopyDone(bytes),
+            Copy.CopyFail.Code              => new Copy.CopyFail(bytes),
             Query.Bind.Code                 => new Query.Bind(bytes),
             Query.Close.Code                => new Query.Close(bytes),
             Query.Describe.Code             => new Query.Describe(bytes),

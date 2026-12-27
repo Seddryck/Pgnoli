@@ -410,3 +410,45 @@ End the session. Release host state and close the connection without a reply.
 
 Build with `Terminate.Create()` and serialize with `GetBytes()`.
 See the [termination exchange](tutorials.md#startup-and-authentication).
+
+## COPY exchanges
+
+{{message:Backend G CopyInResponse COPY}}
+
+Start an import with `CopyInResponse.Create(format)`. A `CopyFormat` carries
+one overall byte, an Int16 column count and one Int16 per column. Zero means
+text and one means binary. The same layout applies to all three responses.
+
+{{message:Backend H CopyOutResponse COPY}}
+
+Start an export with `CopyOutResponse.Create(format)` before sending data.
+
+{{message:Backend W CopyBothResponse COPY}}
+
+Start bidirectional transfer with `CopyBothResponse.Create(format)`. Each
+side sends its own data and done messages. Replication payloads stay opaque.
+
+{{message:Frontend d CopyData COPY}}
+
+Send any number of opaque bytes with `CopyData.Create(payload)` in
+`Pgnoli.Messages.Frontend.Copy`. A chunk can cross row boundaries.
+
+{{message:Frontend c CopyDone COPY}}
+
+Finish client input with `CopyDone.Create()`. The payload is empty.
+
+{{message:Frontend f CopyFail COPY}}
+
+Abort input with `CopyFail.Create(reason)`, a single UTF-8 C string.
+The server responds with an error.
+
+{{message:Backend d CopyData COPY}}
+
+Use `CopyData.Create(payload)` in `Pgnoli.Messages.Backend.Copy` for one
+opaque payload per frame. Use a frame per row for standard PostgreSQL exports.
+
+{{message:Backend c CopyDone COPY}}
+
+Finish server output with `CopyDone.Create()` (no payload). Follow successful
+COPY with CommandComplete carrying the logical row count. ReadyForQuery ends
+a simple query or follows Sync in an extended exchange.
