@@ -236,3 +236,5 @@ stream only rows using the bound portal fields. Return the command tag in
 `QueryResult.Fail(error)` for a recoverable failure even after partial output.
 The dispatcher delivers the error once and applies the usual readiness rules.
 Keep output inside the callback and let cancellation and transport exceptions propagate.
+
+For the optional server writer see [Writing results with Pgnoli.Server](design.md#writing-results-with-pgnoliserver).

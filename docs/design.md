@@ -235,3 +235,50 @@ or cancelled flush. Close the connection without replaying the batch.
 ## Construction conventions
 
 Use Create for messages whose fields can all be supplied in one call. Each call returns a fresh snapshot. No shared singleton state is exposed. Use a fluent builder for optional or repeated configuration such as parameters, fields and startup options. Existing builder entry points remain available with no removal scheduled.
+
+## Writing results with Pgnoli.Server
+
+Return `PgResponseWriter.Stream` from your execution hook. The callback receives
+one sequential writer for this request. The [consumer example](https://github.com/Seddryck/Pgnoli/blob/main/Pgnoli.ConsumerTests/DispatcherTest.cs)
+projects records using the session registry and DateStyle.
+
+```csharp
+public override ValueTask<QueryResult> ExecuteAsync(SessionContext session, Query query, CancellationToken token)
+    => new(PgResponseWriter.Stream(async (response, ct) =>
+    {
+        await using var rows = await response.ResultSet()
+            .With<int>("id").With<string>("name").BeginAsync(ct);
+        await rows.WriteRowAsync(ct, 1, "Alice");
+        await rows.WriteRowAsync(ct, 2, "Bob");
+        await rows.CompleteAsync(ct);
+    }));
+```
+
+For a simple query this sends one description, two rows and `SELECT 2`.
+A result with no rows completes with `SELECT 0`. Use a null element for SQL
+NULL and an empty string for an empty value. Use `With(FieldDescription)`
+for an explicit OID or pass a format to `With<T>`. The writer resolves handlers
+once per schema. Finish one result before beginning another.
+
+- For one value, await `response.WriteScalarAsync("answer", 42, ct)`.
+- For either enumerable interface, await
+  `response.WriteResultAsync(people, s => s.Column("id", p => p.Id).Column("name", p => p.Name), ct)`.
+  Each row write finishes before the next item is requested.
+- For commands, await `response.CompleteAsync("CREATE TABLE", ct)` or
+  `response.CompleteAsync("UPDATE", 12, ct)`.
+- For an application failure, await `response.ErrorAsync("42P01", "Table does not exist", ct)`
+  and return. This ends the response, even mid-result. The dispatcher sends the
+  error and follows the state machine's recovery decision.
+
+For extended queries, provide fields at Prepare. Describe sends metadata.
+In Execute, await `response.BeginPortalAsync(ct)` to use the bound formats
+without another description. For a limited Execute retain the cursor by portal,
+write up to the requested count and call `rows.SuspendAsync(ct)` if more rows
+remain. Resume with a new writer on the next Execute. Call `rows.CompleteAsync(ct)`
+at exhaustion for the cumulative count. Sync controls readiness.
+
+Disposal sends nothing. Returning an unfinished result, completing twice or
+writing to a closed result throws. Propagate producer, cancellation and output
+exceptions and close the connection without retrying partial writes.
+For custom framing use the low-level serializers and your own connection loop.
+Adapters for data readers, tables and Arrow are outside the writer.
