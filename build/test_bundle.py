@@ -1,6 +1,7 @@
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import json
+import subprocess
 import unittest
 from unittest.mock import patch
 from zipfile import ZipFile
@@ -19,6 +20,8 @@ class ReleaseTest(unittest.TestCase):
         self.archive = self.root / ARCHIVE
         self.package = self.root / "Pgnoli.1.2.3.nupkg"
         self.package.write_bytes(b"fixture")
+        self.server = self.root / "Pgnoli.Server.1.2.3.nupkg"
+        self.server.write_bytes(b"server fixture")
         self.commit = "a" * 40
         self.make()
 
@@ -52,9 +55,9 @@ class ReleaseTest(unittest.TestCase):
     def test_preflight_retry_and_conflicts(self, existing, gh):
         tag = {"object": {"type": "commit", "sha": self.commit}}
         assets = [{"name": p.name, "digest": "sha256:" + digest(p.read_bytes())}
-                  for p in self.root.iterdir()]
-        existing.side_effect = [None, None, tag, {"assets": assets}]
-        publish(self.root, self.commit, check_only=True)
+                  for p in self.root.iterdir() if p != self.server]
+        existing.side_effect = [tag, None, tag, {"assets": assets}]
+        publish(self.root, self.commit, reserve_version="1.2.3")
         publish(self.root, self.commit)
         gh.assert_not_called()
         existing.side_effect = [tag, {"assets": assets[1:]}, {"object": {"type": "commit", "sha": "b" * 40}}]
@@ -78,21 +81,65 @@ class ReleaseTest(unittest.TestCase):
 
     @patch("release.gh")
     @patch("release.existing")
+    def test_reserve_only_the_tested_version(self, existing, gh):
+        with self.assertRaisesRegex(ValueError, "Version changed"):
+            publish(self.root, self.commit, reserve_version="1.2.4")
+        existing.assert_not_called()
+        existing.side_effect = [None, None, {"object": {"type": "commit", "sha": self.commit}}]
+        publish(self.root, self.commit, reserve_version="1.2.3")
+        gh.assert_called_once_with("api", "repos/{owner}/{repo}/git/refs", "-f",
+                                   "ref=refs/tags/v1.2.3", "-f", f"sha={self.commit}")
+        existing.side_effect = [None, None, None]
+        with self.assertRaisesRegex(ValueError, "Failed to verify"):
+            publish(self.root, self.commit, reserve_version="1.2.3")
+
+    @patch("release.gh")
+    @patch("release.existing")
+    def test_wrong_server_version_blocks_reservation(self, existing, gh):
+        self.server.rename(self.root / "Pgnoli.Server.1.2.4.nupkg")
+        existing.side_effect = [None, None]
+        with self.assertRaisesRegex(ValueError, "Pgnoli.Server"):
+            publish(self.root, self.commit, reserve_version="1.2.3")
+        gh.assert_not_called()
+
+    @patch("release.gh")
+    @patch("release.existing")
+    def test_concurrent_reservation_must_match_tested_commit(self, existing, gh):
+        gh.side_effect = subprocess.CalledProcessError(1, "gh")
+        for sha in (self.commit, "b" * 40):
+            existing.side_effect = [None, None, {"object": {"type": "commit", "sha": sha}}]
+            if sha == self.commit:
+                publish(self.root, self.commit, reserve_version="1.2.3")
+            else:
+                with self.assertRaises(subprocess.CalledProcessError):
+                    publish(self.root, self.commit, reserve_version="1.2.3")
+
+    @patch("release.gh")
+    @patch("release.existing")
     def test_new_release_and_annotated_tag(self, existing, gh):
         existing.side_effect = [None, None]
+        with self.assertRaisesRegex(ValueError, "Missing reserved"):
+            publish(self.root, self.commit)
+        gh.assert_not_called()
+        existing.side_effect = [{"object": {"type": "commit", "sha": self.commit}}, None]
         publish(self.root, self.commit)
         self.assertEqual(existing.call_args_list[0].args[0], "git/ref/tags/v1.2.3")
-        self.assertEqual(gh.call_args.args[:5], ("release", "create", "v1.2.3", "--target", self.commit))
+        self.assertEqual(gh.call_args.args[:4], ("release", "create", "v1.2.3", "--verify-tag"))
         self.assertIn("--latest", gh.call_args.args)
         existing.side_effect = [{"object": {"type": "tag", "sha": "c" * 40}},
                                 {"object": {"type": "commit", "sha": self.commit}}, None]
-        publish(self.root, self.commit, check_only=True)
+        publish(self.root, self.commit, reserve_version="1.2.3")
         self.assertEqual(gh.call_count, 1)
 
     def test_only_main_push_can_publish(self):
         ci = Path(".github/workflows/ci.yml").read_text()
         build, release = ci.split("\n  publish:\n")
         self.assertNotIn("contents: write", build)
+        self.assertIn("queue: max", build.split("jobs:")[0])
+        self.assertIn("needs: [build, interop]", release.split("runs-on:")[0])
+        self.assertNotIn("continue-on-error", build.split("\n  build:")[0])
+        self.assertLess(release.index("fetch-depth: 0"), release.index("Get-PackageVersion.ps1"))
+        self.assertLess(release.index("--reserve"), release.index("NuGet/login"))
         for condition in ("github.event_name == 'push'", "github.ref == 'refs/heads/main'",
                           "github.repository == 'Seddryck/Pgnoli'", "vars.NUGET_USER != ''"):
             self.assertIn(condition, release.split("runs-on:")[0])

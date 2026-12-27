@@ -53,7 +53,15 @@ has its own CI job and TRX artifact.
 
 ### NuGet publishing for maintainers
 
-Successful pushes to `main` can publish the same packages that CI built and tested.
+CI queues pushes to `main` so each build can see earlier version tags. The build
+and all four interop jobs must pass before publishing. CI recalculates GitVersion
+at the tested commit with fresh tags and checks it against the package archive.
+CI requires both `Pgnoli` and `Pgnoli.Server` packages for that version.
+Before NuGet login, it reserves `v<version>` on that commit. If the NuGet push
+fails, the tag stays reserved. Rerun the failed job after resolving the error.
+CI accepts the same tag on the same commit and refuses to move another commit's tag.
+The GitHub Release and site refresh follow a successful NuGet push.
+
 Pull requests, feature branches and manual runs never publish. To enable publishing
 for this repository, complete these steps in order.
 

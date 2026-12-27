@@ -45,6 +45,12 @@ on:
 permissions:
   contents: read
 
+# Each main build must see the previous release tag before calculating its version.
+concurrency:
+  group: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && 'nuget-release' || github.run_id }}
+  cancel-in-progress: false
+  queue: max
+
 env:
   DOTNET_CLI_TELEMETRY_OPTOUT: '1'
   DOTNET_NOLOGO: '1'
@@ -131,10 +137,7 @@ jobs:
 
       - name: Calculate the package version
         run: |
-          dotnet tool install GitVersion.Tool --version 6.8.2 --allow-roll-forward --tool-path "$env:RUNNER_TEMP/gitversion"
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          $version = & "$env:RUNNER_TEMP/gitversion/dotnet-gitversion.exe" /nofetch /showvariable SemVer
-          if ($LASTEXITCODE -or !$version) { throw 'GitVersion failed' }
+          $version = ./build/Get-PackageVersion.ps1
           "PACKAGE_VERSION=$version" >> $env:GITHUB_ENV
           "### Pgnoli $version" >> $env:GITHUB_STEP_SUMMARY
 
@@ -246,14 +249,13 @@ jobs:
 
   publish:
     name: Publish to NuGet
-    needs: build
+    needs: [build, interop]
     if: >-
       github.repository == 'Seddryck/Pgnoli' &&
       github.event_name == 'push' && github.ref == 'refs/heads/main' &&
       vars.NUGET_USER != ''
     runs-on: ubuntu-latest
     environment: nuget
-    concurrency: nuget-release
     permissions:
       id-token: write
       contents: write
@@ -262,7 +264,11 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
+          fetch-depth: 0
           persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 11.0.x
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           name: compatibility
@@ -271,7 +277,13 @@ jobs:
         with:
           name: packages
           path: release
-      - run: python build/release.py "$GITHUB_SHA" --check
+      - name: Revalidate the tested commit and reserve its version
+        shell: pwsh
+        run: |
+          $head = git rev-parse HEAD
+          if ($LASTEXITCODE -or $head -ne $env:GITHUB_SHA) { throw 'Unexpected release checkout' }
+          $version = ./build/Get-PackageVersion.ps1
+          python build/release.py "$env:GITHUB_SHA" --reserve "$version"
       - uses: NuGet/login@8d196754b4036150537f80ac539e15c2f1028841 # v1.2.0
         id: login
         with:
