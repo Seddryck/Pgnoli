@@ -68,6 +68,7 @@ def main():
         shutil.rmtree(OUT)
     stage = OUT / "docs"
     shutil.copytree(ROOT / "docs", stage)
+    shutil.copyfile(ROOT / "assets/logo/Pgnoli-logo.png", stage / "assets/pgnoli.png")
     exchanges = render_exchanges(stage, link=not args.guide_only)
     expand(stage, ROOT / "Pgnoli.ConsumerTests")
     for name, program in answer_programs(stage).items():

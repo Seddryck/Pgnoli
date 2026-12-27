@@ -1,0 +1,132 @@
+/* Use DocFX's light, dark and automatic theme selection. */
+:root {
+  --bs-body-bg: #fffdf5;
+  --bs-body-color: #231d09;
+  --bs-heading-color: #374a15;
+  --bs-secondary-color: #67634f;
+  --bs-border-color: #dde3c7;
+  --bs-tertiary-bg: #faf8e8;
+  --bs-link-color: #506e25;
+  --bs-link-color-rgb: 80, 110, 37;
+  --bs-link-hover-color: #374a15;
+  --bs-link-hover-color-rgb: 55, 74, 21;
+  --bs-code-color: #8a6224;
+  --pine-header: #f8f4d0;
+  --pine-inline: #f8f4d0;
+  --pine-green: #5a782c;
+  --pine-active: #eaf0d8;
+  --pine-warning: #fff3d6;
+  --pine-danger: #fcede8;
+  --pine-red: #963f32;
+}
+
+[data-bs-theme="dark"] {
+  --bs-body-bg: #171c13;
+  --bs-body-color: #e8e7d8;
+  --bs-heading-color: #f8f4d0;
+  --bs-secondary-color: #a9af99;
+  --bs-border-color: #38432e;
+  --bs-tertiary-bg: #1d2418;
+  --bs-link-color: #a8c978;
+  --bs-link-color-rgb: 168, 201, 120;
+  --bs-link-hover-color: #c4df9a;
+  --bs-link-hover-color-rgb: 196, 223, 154;
+  --bs-code-color: #f0bd70;
+  --pine-header: #1d2418;
+  --pine-inline: #2c3020;
+  --pine-green: #a8c978;
+  --pine-active: #303d23;
+  --pine-warning: #382e19;
+  --pine-danger: #3a2420;
+  --pine-red: #f1ad9f;
+}
+
+header.bg-body {
+  background-color: var(--pine-header) !important;
+}
+.navbar-brand {
+  --bs-navbar-brand-color: var(--pine-green);
+  --bs-navbar-brand-hover-color: var(--bs-link-hover-color);
+  font-size: 1.45rem;
+  font-weight: 650;
+  letter-spacing: -.03em;
+}
+#logo {
+  margin-inline-end: .5rem;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+}
+
+/* The single site TOC also populates the navbar. Keep it in the sidebar. */
+#navbar > .navbar-nav { display: none; }
+.toc, #tocOffcanvas {
+  background-color: var(--bs-tertiary-bg);
+}
+.toc {
+  padding: 1rem;
+  border-radius: .5rem;
+}
+.toc li > a { color: var(--bs-secondary-color); }
+.toc li.active > a {
+  display: block;
+  color: var(--bs-link-color);
+  background: var(--pine-active);
+  border-inline-start: 3px solid var(--pine-green);
+  border-radius: .3rem;
+  padding: .35rem .6rem;
+  font-weight: 600;
+}
+
+article { line-height: 1.7; }
+article :is(h1, h2, h3) {
+  color: var(--bs-heading-color);
+  font-weight: 650;
+  letter-spacing: -.025em;
+}
+article :not(pre) > code {
+  color: var(--bs-code-color);
+  background: var(--pine-inline);
+  border-radius: .25rem;
+  padding: .1em .3em;
+}
+article .alert {
+  border-width: 0 0 0 .25rem;
+}
+article .alert > :last-child { margin-bottom: 0; }
+article .alert > h5 { color: inherit; }
+article .alert-success, article .NOTE {
+  color: var(--bs-heading-color);
+  background: var(--pine-active);
+  border-color: var(--pine-green);
+}
+article .alert-danger {
+  color: var(--pine-red);
+  background: var(--pine-danger);
+  border-color: currentColor;
+}
+article .alert-warning, article .IMPORTANT {
+  color: var(--bs-code-color);
+  background: var(--pine-warning);
+  border-color: #de9a3b;
+}
+
+/* Keep examples on the same dark surface in both themes. */
+@media screen {
+  article pre, article pre > code {
+    background: #20251b;
+    color: #f8f4d0;
+    border-radius: .45rem;
+  }
+  article pre { border: 1px solid #38432e; }
+  article pre .code-action { color: #f8f4d0; background: #20251b; }
+  [data-bs-theme] article pre code.hljs { background: transparent; color: inherit; }
+  article pre code.hljs [class^="hljs-"] { color: inherit; }
+  article pre code.hljs :is(.hljs-keyword, .hljs-built_in, .hljs-literal) { color: #a8c978; }
+  article pre code.hljs :is(.hljs-type, .hljs-title.class_) { color: #d4c58a; }
+  article pre code.hljs .hljs-title.function_ { color: #f0bd70; }
+  article pre code.hljs .hljs-string { color: #e8ad55; }
+  article pre code.hljs .hljs-number { color: #dca58c; }
+  article pre code.hljs .hljs-comment { color: #98a58a; }
+  article pre code.hljs .hljs-params { color: #b8d5c2; }
+}

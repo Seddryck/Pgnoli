@@ -3,10 +3,13 @@
     "content": [{ "files": ["**/*.md", "**/*.yml"] }],
     "resource": [{ "files": ["assets/**"] }],
     "dest": "../web/Pgnoli",
-    "template": ["default", "modern"],
+    "template": ["default", "modern", "theme"],
     "globalMetadata": {
       "_appTitle": "Pgnoli",
       "_appName": "Pgnoli",
+      "_appLogoPath": "assets/pgnoli.png",
+      "_appFaviconPath": "assets/pgnoli.png",
+      "_disableToc": false,
       "_enableSearch": true,
       "_disableContribution": true,
       "_appFooter": "Pgnoli · PostgreSQL wire protocol for .NET"
