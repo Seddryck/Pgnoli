@@ -43,6 +43,16 @@ public sealed class CompatibilityTest : IMessageContext
         yield return (Close.UnnamedPortal.Build(), "43000000065000");
         yield return (Sync.Create(), "5300000004");
         yield return (Terminate.Create(), "5800000004");
+        yield return (KerberosV5.Create(), "520000000800000002");
+        yield return (GSS.Create(), "520000000800000007");
+        yield return (GSSContinue.Create(new byte[] { 0, 255 }), "520000000A0000000800FF");
+        yield return (SSPI.Create(), "520000000800000009");
+        yield return (SASL.Create("X", "Y"), "520000000D0000000A5800590000");
+        yield return (SASLContinue.Create(new byte[] { 0, 255 }), "520000000A0000000B00FF");
+        yield return (SASLFinal.Create(new byte[] { 0, 255 }), "520000000A0000000C00FF");
+        yield return (GSSResponse.Create(new byte[] { 0, 255 }), "700000000600FF");
+        yield return (SASLInitialResponse.Create("X", new byte[] { 0, 255 }), "700000000C58000000000200FF");
+        yield return (SASLResponse.Create(new byte[] { 0, 255 }), "700000000600FF");
         yield return (Ok.Create(), "520000000800000000");
         yield return (CleartextPassword.Create(), "520000000800000003");
         yield return (MD5Password.Create(new byte[] { 1, 2, 3, 4 }), "520000000C0000000501020304");
@@ -77,15 +87,25 @@ public sealed class CompatibilityTest : IMessageContext
             var direction = type.Namespace!.Split('.')[2];
             var bytes = Convert.FromHexString(hex);
             Assert.That(MessageSerializer.Serialize(value), Is.EqualTo(bytes), type.Name);
+            var parser = new FrontendParser
+            {
+                ExpectedResponse = value switch
+                {
+                    GSSResponse => AuthenticationResponse.GSSResponse,
+                    SASLInitialResponse => AuthenticationResponse.SASLInitialResponse,
+                    SASLResponse => AuthenticationResponse.SASLResponse,
+                    _ => AuthenticationResponse.Password
+                }
+            };
             var parsed = direction == "Frontend"
-                ? new FrontendParser().Parse(bytes, 0, out _)
+                ? parser.Parse(bytes, 0, out _)
                 : new BackendParser(this).Parse(bytes);
             Assert.That(parsed.GetType(), Is.EqualTo(type));
             Assert.That(MessageSerializer.Serialize(parsed), Is.EqualTo(bytes));
             if (direction == "Frontend")
             {
                 var sequence = new System.Buffers.ReadOnlySequence<byte>(bytes);
-                Assert.That(new FrontendParser().TryParse(sequence, out var snapshot, out var consumed), Is.True);
+                Assert.That(parser.TryParse(sequence, out var snapshot, out var consumed), Is.True);
                 Assert.That(consumed, Is.EqualTo(bytes.Length));
                 Assert.That(snapshot, Is.TypeOf(type));
                 Assert.That(MessageSerializer.Serialize(snapshot!), Is.EqualTo(bytes));

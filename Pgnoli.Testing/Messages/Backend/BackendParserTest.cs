@@ -134,7 +134,7 @@ namespace Pgnoli.Testing.Messages.Backend
         [TestCase("430000000E53454C454354202D3100", typeof(InvalidDataException))]
         [TestCase("430000001E434F505920313834343637343430373337303935353136313600", typeof(InvalidDataException))]
         [TestCase("430000000B424547494E0000", typeof(MessageNotFullyConsumedException))]
-        [TestCase("52000000080000000A", typeof(MessageUnexpectedCodeException))]
+        [TestCase("52000000080000000D", typeof(MessageUnexpectedCodeException))]
         [TestCase("520000", typeof(BufferOverflowException))]
         [TestCase("52000000080000", typeof(MessageUnexpectedLengthException))]
         [TestCase("52000000060000520000000800000000", typeof(BufferOverflowException))]

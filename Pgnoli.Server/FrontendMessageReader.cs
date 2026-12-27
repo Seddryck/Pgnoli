@@ -12,6 +12,13 @@ public sealed class FrontendMessageReader
     private readonly int maxFrameBytes;
     private long examinedBytes;
 
+    /// <summary>Set between reads to interpret tag p according to this connection's outstanding challenge.</summary>
+    public AuthenticationResponse ExpectedResponse
+    {
+        get => parser.ExpectedResponse;
+        set => parser.ExpectedResponse = value;
+    }
+
     public FrontendMessageReader(PipeReader input, int maxFrameBytes = 16 * 1024 * 1024)
     {
         this.input = input ?? throw new ArgumentNullException(nameof(input));
