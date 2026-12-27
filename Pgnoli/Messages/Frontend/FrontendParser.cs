@@ -58,7 +58,9 @@ public class FrontendParser
         {
             '\0'                            => new MessageReader(bytes).ReadDiscriminator(0) switch
             {
+                Handshake.CancelRequest.RequestCode => new Handshake.CancelRequest(bytes),
                 Handshake.SslRequest.RequestCode => new Handshake.SslRequest(bytes),
+                Handshake.GSSENCRequest.RequestCode => new Handshake.GSSENCRequest(bytes),
                 int version when version >> 16 == 3 => new Handshake.Startup(bytes),
                 int request => throw new MessageUnexpectedCodeException("startup request or protocol version", request),
             },

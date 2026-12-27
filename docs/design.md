@@ -109,6 +109,29 @@ Interval and timetz are independent of DateStyle. Timetz reads an explicit offse
 (±HH or ±HH:MM) within DateTimeOffset's range, anchors the date at 2000-01-01
 and writes only the local time and offset. DateTimeOffset still defaults to timestamptz.
 
+## Cancellation and protocol negotiation
+
+Pgnoli targets PostgreSQL protocol **3.0** for cancellation. Pass the
+`ProcessId` and `SecretKey` from `BackendKeyData.Payload` to
+`CancelRequest.Create(processId, secretKey)`. The 16-byte untagged frame
+contains the length, request code 80877102, process ID and key as four
+big-endian 32-bit integers. Treat the key as opaque and keep it out of logs.
+Protocol 3.2 variable-length cancellation keys are unsupported.
+
+`GSSENCRequest.Create()` builds the eight-byte untagged request
+`0000000804D21630` (code 80877104). The frontend parser distinguishes both
+requests from SSL and Startup by code. The host handles encryption,
+authentication and the actual cancellation.
+
+For a backend reply, use
+`NegotiateProtocolVersion.Message(0x00030000).WithOption("_pq.example").Build()`.
+The `v` frame carries the full 32-bit version word as sent by
+[PostgreSQL](https://github.com/postgres/postgres/blob/REL_17_STABLE/src/backend/tcop/backend_startup.c),
+then a 32-bit count and that many NUL-terminated UTF-8 option names.
+`Payload.SupportedVersion` preserves the received word and
+`Payload.UnrecognizedOptions` retains order and duplicates. Reading a newer
+version does not change the cancellation format.
+
 ## Framing and serialization
 
 Build() and GetBytes() continue to produce complete frames. MessageSerializer.Serialize(message) writes a fresh frame from the payload. Length includes the four-byte wire length and excludes any message tag. Read() remains available for byte-array constructors and returns the total consumed byte count, including the tag. Repeated calls leave the decoded message unchanged. Message subclasses can still override GetPayloadLength, but serialization measures the actual output and no longer calls that hook. Custom subclasses should use the buffer passed to their payload methods in place of the old protected Buffer property.

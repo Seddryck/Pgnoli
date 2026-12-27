@@ -33,6 +33,36 @@ namespace Pgnoli.Testing.Messages.Backend
             Assert.Throws<ArgumentOutOfRangeException>(() => parser.Parse(Array.Empty<byte>(), 1, out _));
         }
 
+        [TestCase("760000000C0003000000000000", 0x00030000)]
+        [TestCase("760000001B00030002000000035F70712E7800C3A9005F70712E7800", 0x00030002, "_pq.x", "é", "_pq.x")]
+        public void PreservesNegotiationVersionAndOptions(string hex, int version, params string[] names)
+        {
+            var frame = Convert.FromHexString(hex);
+            var parser = new BackendParser(new StubContext());
+            var reply = (NegotiateProtocolVersion)parser.Parse(frame);
+            Assert.That(reply.Length, Is.EqualTo(frame.Length - 1));
+            Assert.That(reply.Read(), Is.EqualTo(frame.Length));
+            Assert.That(reply.Read(), Is.EqualTo(frame.Length));
+            Assert.That(reply.Payload.SupportedVersion, Is.EqualTo(version));
+            Assert.That(reply.Payload.UnrecognizedOptions, Is.EqualTo(names));
+            Assert.That(MessageSerializer.Serialize(reply), Is.EqualTo(frame));
+
+            var builder = NegotiateProtocolVersion.Message(version);
+            foreach (var name in names)
+                builder.WithOption(name);
+            Assert.That(builder.Build().GetBytes(), Is.EqualTo(frame));
+        }
+
+        [TestCase("760000000800030000", typeof(BufferOverflowException))]
+        [TestCase("760000000C00030000FFFFFFFF", typeof(InvalidDataException))]
+        [TestCase("760000000C000300007FFFFFFF", typeof(InvalidDataException))]
+        [TestCase("760000000E00030000000000027800", typeof(BufferOverflowException))]
+        [TestCase("760000000D000300000000000178", typeof(BufferOverflowException))]
+        [TestCase("760000000D000300000000000000", typeof(MessageNotFullyConsumedException))]
+        public void RejectsMalformedNegotiation(string hex, Type error)
+            => Assert.Throws(error, () => new BackendParser(new StubContext()).Parse(Convert.FromHexString(hex)));
+
+        [TestCase("760000000E00030000000000017800")]
         [TestCase("520000000C00000005010203FF")]
         [TestCase("440000000E0001000000040000002A")]
         [TestCase("3200000004")]

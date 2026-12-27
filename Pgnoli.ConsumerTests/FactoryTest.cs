@@ -35,8 +35,24 @@ public class FactoryTest
     }
 
     [Test]
+    public void NegotiationSnapshotsUnrecognizedOptions()
+    {
+        var builder = NegotiateProtocolVersion.Message(0x00030000).WithOption("_pq.x");
+        var first = builder.Build();
+        var second = builder.WithOption("_pq.y").Build();
+        Assert.That(first.Payload.SupportedVersion, Is.EqualTo(0x00030000));
+        Assert.That(first.Payload.UnrecognizedOptions, Is.EqualTo(new[] { "_pq.x" }));
+        Assert.That(second.Payload.UnrecognizedOptions, Is.EqualTo(new[] { "_pq.x", "_pq.y" }));
+        Assert.That(MessageSerializer.Serialize(first), Is.EqualTo(first.GetBytes()));
+        Assert.Throws<ArgumentException>(() => builder.WithOption("x\0y"));
+        Assert.Throws<ArgumentNullException>(() => builder.WithOption(null!));
+    }
+
+    [Test]
     public void DirectFactoriesPreserveBuilderBytes()
     {
+        Check(CancelRequest.Create(42, -1), CancelRequest.Message(42, -1).Build());
+        Check(GSSENCRequest.Create(), GSSENCRequest.Message.Build());
         Check(Flush.Create(), Flush.Message.Build());
         Check(EmptyQueryResponse.Create(), EmptyQueryResponse.Message.Build());
         Check(NoData.Create(), NoData.Message.Build());

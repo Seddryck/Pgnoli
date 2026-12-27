@@ -74,6 +74,7 @@ public sealed class BackendParser
         return code switch
         {
             Handshake.BackendKeyData.Code           => new Handshake.BackendKeyData(bytes),
+            Handshake.NegotiateProtocolVersion.Code  => new Handshake.NegotiateProtocolVersion(bytes),
             Handshake.ReadyForQuery.Code            => new Handshake.ReadyForQuery(bytes),
             Handshake.ParameterStatus.Code          => new Handshake.ParameterStatus(bytes),
             Authentication.Ok.Code                  => new MessageReader(bytes).ReadDiscriminator(1) switch

@@ -33,7 +33,7 @@ namespace Pgnoli.Testing.Messages.Frontend
             Assert.That(MessageSerializer.Serialize(startup), Is.EqualTo(bytes[8..]));
         }
 
-        [TestCase("0000000804D2162E", typeof(MessageUnexpectedCodeException))]
+        [TestCase("0000000804D21631", typeof(MessageUnexpectedCodeException))]
         [TestCase("000000090004000000", typeof(MessageUnexpectedCodeException))]
         [TestCase("0000000904D2162F00", typeof(MessageNotFullyConsumedException))]
         [TestCase("0000000800030000", typeof(BufferOverflowException))]
