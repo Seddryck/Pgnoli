@@ -4,6 +4,9 @@ Answer knows the number 42. What if the client wants 7 instead?
 Keep the existing `Simple` function and add a second path for `SELECT $1`.
 The SQL and the number now arrive in separate messages.
 
+This tutorial manages sequencing by hand. To delegate it to Pgnoli, see
+[Driving a connection with ProtocolStateMachine](protocol.md).
+
 ## Simple queries
 
 A `Query` carries the entire SQL string. Answer calls `BeginSimpleQuery()`

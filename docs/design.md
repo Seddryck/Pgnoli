@@ -5,6 +5,14 @@ for a deployed server. See [the ownership rules](#snapshot-semantics) and
 [performance notes](#reading-batched-input) when implementing the host.
 Verify your package against the [compatibility guide](compatibility.md).
 
+## Connection sequencing
+
+[ProtocolStateMachine](protocol.md) is optional. It owns a single SessionContext
+from Startup through disconnect and returns ordered frames to the writer.
+Existing parsers, serializers and direct SessionContext callers keep their APIs.
+See the [transition table](protocol.md#transition-table) before moving a host
+from manual dispatch.
+
 ## Upgrading Parse parameter counts
 
 `Parse.ParsePayload.ParameterCount` now returns `int` instead of `short`.

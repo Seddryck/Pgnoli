@@ -10,7 +10,7 @@ public partial class ClientTests
 
     private static async Task Verify(Func<int, CancellationToken, Task> client, string mode, params string[] formats)
     {
-        var session = new FixtureSession();
+        using var session = new FixtureSession();
         var trace = session.Trace;
         try
         {

@@ -1,0 +1,278 @@
+using Pgnoli.Messages.Backend.Authentication;
+using Pgnoli.Messages.Backend.Query;
+using Pgnoli.Messages.Frontend.Authentication;
+using Pgnoli.Messages.Frontend.Handshake;
+using Pgnoli.Messages.Frontend.Query;
+
+namespace Pgnoli.Messages;
+
+public enum ProtocolAction
+{
+    Ignore, NegotiateSsl, Authenticate, ExecuteQuery, ParseStatement, BindParameters,
+    Describe, ExecutePortal, Close, Flush, Write, CopyIn, CopyOut, Terminate
+}
+
+/// <summary>Deliver Frames in order, even when the final action is Terminate.</summary>
+public sealed class ProtocolTransition
+{
+    public ProtocolAction Action { get; }
+    public IReadOnlyList<Message> Frames { get; }
+
+    internal ProtocolTransition(ProtocolAction action, params Message[] frames)
+    {
+        Action = action;
+        Frames = Array.AsReadOnly(frames);
+    }
+}
+
+/// <summary>Drive one connection serially. Resolve each dispatched request before receiving the next.</summary>
+public sealed class ProtocolStateMachine : IDisposable
+{
+    private enum Phase { Initial, Startup, Authentication, Ready, Extended, CopyIn, CopyOut, Terminated }
+    private Phase phase;
+    private Message? pending;
+
+    /// <summary>Available from accepted Startup until termination. The machine owns its lifetime.</summary>
+    public SessionContext? Session { get; private set; }
+
+    public ProtocolTransition Receive(Message message)
+    {
+        ArgumentNullException.ThrowIfNull(message);
+        if (phase == Phase.Terminated)
+            throw new ObjectDisposedException(nameof(ProtocolStateMachine));
+        if (message is Terminate)
+        {
+            Dispose();
+            return new(ProtocolAction.Terminate);
+        }
+        if (phase == Phase.CopyIn)
+            return message is Flush or Sync ? new(ProtocolAction.Ignore)
+                : Fail(ErrorResponse.Error("08P01", "Unexpected message during COPY IN").Build());
+        if (pending != null)
+            throw new InvalidOperationException("Finish the dispatched request before receiving another.");
+
+        return phase is Phase.Ready or Phase.Extended
+            ? ReceiveCommand(message)
+            : ReceiveHandshake(message);
+    }
+
+    private ProtocolTransition ReceiveHandshake(Message message)
+    {
+        if (phase == Phase.Initial && message is SslRequest)
+            return Dispatch(message, ProtocolAction.NegotiateSsl);
+        if (phase is Phase.Initial or Phase.Startup && message is Startup startup)
+        {
+            try { Session = new SessionContext(startup); }
+            catch (NotSupportedException ex)
+            {
+                Dispose();
+                return new(ProtocolAction.Terminate, ErrorResponse.Fatal("0A000", ex.Message).Build());
+            }
+            phase = Phase.Authentication;
+            return Dispatch(message, ProtocolAction.Authenticate);
+        }
+        if (phase == Phase.Authentication && message is Password)
+            return Dispatch(message, ProtocolAction.Authenticate);
+        return Violation();
+    }
+
+    private ProtocolTransition ReceiveCommand(Message message)
+    {
+        if (message is Sync)
+        {
+            Session!.Sync();
+            return Ready();
+        }
+        if (Session!.AwaitingSync)
+            return new(ProtocolAction.Ignore);
+        if (message is Flush)
+            return new(ProtocolAction.Flush);
+        if (message is Query)
+        {
+            Session.BeginSimpleQuery();
+            return Dispatch(message, ProtocolAction.ExecuteQuery);
+        }
+
+        phase = Phase.Extended;
+        return ReceiveExtended(message, Session);
+    }
+
+    private ProtocolTransition ReceiveExtended(Message message, SessionContext session)
+    {
+        switch (message)
+        {
+            case Parse:
+                return Dispatch(message, ProtocolAction.ParseStatement);
+            case Bind bind:
+                if (!session.HasStatement(bind.Payload.Source))
+                    return Missing(false);
+                return Dispatch(message, ProtocolAction.BindParameters);
+            case Describe describe:
+                var target = describe.Payload;
+                bool portal = target.PortalType == PortalType.Portal;
+                if (portal ? !session.HasPortal(target.Name) : !session.HasStatement(target.Name))
+                    return Missing(portal);
+                return Dispatch(message, ProtocolAction.Describe);
+            case Execute execute:
+                if (!session.HasPortal(execute.Payload.Name))
+                    return Missing(true);
+                session.BeginExecute(execute.Payload.Name);
+                return Dispatch(message, ProtocolAction.ExecutePortal);
+            case Close:
+                return Dispatch(message, ProtocolAction.Close);
+            default:
+                return Violation();
+        }
+    }
+
+    private ProtocolTransition Missing(bool portal) => ExtendedError(portal
+        ? ErrorResponse.Error("34000", "Unknown portal").Build()
+        : ErrorResponse.Error("26000", "Unknown prepared statement").Build());
+
+    private ProtocolTransition Violation()
+    {
+        Dispose();
+        return new(ProtocolAction.Terminate, ErrorResponse.Fatal("08P01", "Unexpected frontend message").Build());
+    }
+
+    private ProtocolTransition Dispatch(Message message, ProtocolAction action)
+    {
+        pending = message;
+        return new(action);
+    }
+
+    /// <summary>Request another Password response during authentication.</summary>
+    public ProtocolTransition Challenge(Message challenge)
+    {
+        if (pending is not (Startup or Password))
+            throw new InvalidOperationException("No authentication in progress.");
+        if (challenge is not (CleartextPassword or MD5Password))
+            throw new ArgumentException("Expected a password challenge.", nameof(challenge));
+        pending = null;
+        return new(ProtocolAction.Write, challenge);
+    }
+
+    /// <summary>Insert host settings and key data between AuthenticationOk and ReadyForQuery.</summary>
+    public ProtocolTransition AcceptAuthentication(params Message[] settings)
+    {
+        if (pending is not (Startup or Password))
+            throw new InvalidOperationException("No authentication in progress.");
+        if (settings.Any(m => m is not (Backend.Handshake.ParameterStatus or Backend.Handshake.BackendKeyData)))
+            throw new ArgumentException("Expected ParameterStatus or BackendKeyData.", nameof(settings));
+        return Ready(new Message[] { Ok.Create() }.Concat(settings).ToArray());
+    }
+
+    /// <summary>Complete Parse with the schema and optional inferred parameter types.</summary>
+    public ProtocolTransition Prepared(IEnumerable<FieldDescription> fields, IEnumerable<int>? parameterTypes = null)
+    {
+        if (pending is not Parse parse)
+            throw new InvalidOperationException("No Parse in progress.");
+        try { Session!.Prepare(parse, fields, parameterTypes); }
+        catch (InvalidOperationException ex) { return Fail(ErrorResponse.Error("42P05", ex.Message).Build()); }
+        return Finish(ParseComplete.Create());
+    }
+
+    /// <summary>Finish an operation after writing host results. For Query this ends the entire SQL string.</summary>
+    public ProtocolTransition Succeed()
+    {
+        switch (pending)
+        {
+            case SslRequest:
+                phase = Phase.Startup;
+                return Finish();
+            case Startup or Password:
+                return AcceptAuthentication();
+            case Query when phase != Phase.CopyIn && phase != Phase.CopyOut:
+                return Ready();
+            case Parse:
+                return Prepared(Array.Empty<FieldDescription>());
+            case Bind bind:
+                try { Session!.BindPortal(bind); }
+                catch (InvalidOperationException ex) { return Fail(ErrorResponse.Error("42P03", ex.Message).Build()); }
+                catch (Exception ex) when (ex is ArgumentException or NotSupportedException)
+                {
+                    return Fail(ErrorResponse.Error("08P01", ex.Message).Build());
+                }
+                return Finish(BindComplete.Create());
+            case Close close:
+                Session!.Close(close);
+                return Finish(CloseComplete.Create());
+            case Describe:
+            case Execute when phase == Phase.Extended:
+                return Finish();
+            default:
+                throw new InvalidOperationException("No operation awaiting success.");
+        }
+    }
+
+    public ProtocolTransition Suspend()
+    {
+        if (pending is not Execute execute || phase != Phase.Extended || execute.Payload.MaxRowCount <= 0)
+            throw new InvalidOperationException("Expected a row-limited Execute.");
+        Session!.SuspendPortal(execute.Payload.Name);
+        return Finish(PortalSuspended.Create());
+    }
+
+    /// <summary>Hand the pending Query or Execute to a COPY stream adapter.</summary>
+    public ProtocolTransition BeginCopy(ProtocolAction direction)
+    {
+        if (direction is not (ProtocolAction.CopyIn or ProtocolAction.CopyOut))
+            throw new ArgumentOutOfRangeException(nameof(direction));
+        if (pending is not (Query or Execute) || phase is Phase.CopyIn or Phase.CopyOut)
+            throw new InvalidOperationException("Expected Query or Execute.");
+        phase = direction == ProtocolAction.CopyIn ? Phase.CopyIn : Phase.CopyOut;
+        return new(direction);
+    }
+
+    /// <summary>After CopyDone, resume the original operation. Finish it with Succeed or Fail.</summary>
+    public ProtocolTransition EndCopy()
+    {
+        if (phase is not (Phase.CopyIn or Phase.CopyOut))
+            throw new InvalidOperationException("No COPY in progress.");
+        phase = pending is Query ? Phase.Ready : Phase.Extended;
+        return new(pending is Query ? ProtocolAction.ExecuteQuery : ProtocolAction.ExecutePortal);
+    }
+
+    /// <summary>Stop this operation, including any remaining simple statements or COPY stream.</summary>
+    public ProtocolTransition Fail(ErrorResponse error)
+    {
+        ArgumentNullException.ThrowIfNull(error);
+        if (pending == null)
+            throw new InvalidOperationException("No operation awaiting failure.");
+        if (pending is Startup or Password or SslRequest || error.Payload.Severity is ErrorSeverity.Fatal or ErrorSeverity.Panic)
+        {
+            Dispose();
+            return new(ProtocolAction.Terminate, error);
+        }
+        return pending is Query ? Ready(error) : ExtendedError(error);
+    }
+
+    private ProtocolTransition ExtendedError(ErrorResponse error)
+    {
+        phase = Phase.Extended;
+        Session!.ReportExtendedError();
+        return Finish(error);
+    }
+
+    private ProtocolTransition Ready(params Message[] before)
+    {
+        if (pending is Query && Session!.Status == TransactionStatus.Idle)
+            Session.ReportTransaction(TransactionStatus.Idle);
+        phase = Phase.Ready;
+        return Finish(before.Append(Session!.Ready()).ToArray());
+    }
+
+    private ProtocolTransition Finish(params Message[] frames)
+    {
+        pending = null;
+        return new(frames.Length == 0 ? ProtocolAction.Ignore : ProtocolAction.Write, frames);
+    }
+
+    public void Dispose()
+    {
+        phase = Phase.Terminated;
+        pending = null;
+        Session?.Dispose();
+        Session = null;
+    }
+}

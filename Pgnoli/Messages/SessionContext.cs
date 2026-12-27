@@ -148,6 +148,9 @@ public sealed class SessionContext : IMessageContext, IDisposable
         return statement;
     }
 
+    internal bool HasStatement(string name) => statements.ContainsKey(name);
+    internal bool HasPortal(string name) => portals.ContainsKey(name);
+
     public PreparedStatement GetStatement(string name)
     {
         CheckOpen();
