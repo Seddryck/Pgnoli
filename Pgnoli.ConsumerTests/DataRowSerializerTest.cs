@@ -54,6 +54,32 @@ public class DataRowSerializerTest
             (829, new PgMacaddr(PhysicalAddress.Parse("001122334455"))),
             (774, new PgMacaddr8(PhysicalAddress.Parse("0011223344556677"))));
 
+    [TestCase(EncodingFormat.Text)]
+    [TestCase(EncodingFormat.Binary)]
+    public void TemporalRows(EncodingFormat format)
+    {
+        CheckRows(format, (1186, new PgInterval(-2, 1, 15)),
+            (1266, new DateTimeOffset(2000, 1, 1, 12, 0, 0, TimeSpan.FromHours(5))));
+        var rows = new DataRowSerializer(new[] { FieldDescription.Interval("span", format) }, Settings());
+        var span = TimeSpan.FromHours(-27);
+        Assert.That(rows.Read(rows.Build(span).GetBytes()).Payload.Values[0], Is.EqualTo(span));
+        var settings = Settings();
+        var intervals = new DataRowSerializer(new[] {
+            new FieldDescription("i", 0, 0, settings.Registry.GetTypeByOid(1186), format) }, settings);
+        Assert.Throws<InvalidCastException>(() => rows.Read(intervals.Build(new PgInterval(1, 0, 0)).GetBytes()));
+    }
+
+    [TestCase("ISO")]
+    [TestCase("German")]
+    public void TimeWithOffsetHasNoDateStyleDependency(string style)
+    {
+        var rows = new DataRowSerializer(new[] { FieldDescription.TimeTz("t", EncodingFormat.Text) }, Settings(style));
+        var bytes = Convert.FromHexString("440000001500010000000B31323A30303A30302B3035");
+        var value = (DateTimeOffset)rows.Read(bytes).Payload.Values[0]!;
+        Assert.That(value.Offset, Is.EqualTo(TimeSpan.FromHours(5)));
+        Assert.That(value.Hour, Is.EqualTo(12));
+    }
+
     [Test]
     public void ReusesOneHandlerPerColumnForBothDirections()
     {

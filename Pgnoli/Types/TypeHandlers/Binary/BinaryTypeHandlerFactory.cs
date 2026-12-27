@@ -10,6 +10,6 @@ internal class BinaryTypeHandlerFactory : ITypeHandlerFactory
     public ITypeHandler Instantiate<T>()
     {
         var registry = PgTypeRegistry.BuiltIns;
-        return registry.Resolve(registry.GetDefault(typeof(T)).DataTypeObjectId, EncodingFormat.Binary, dateStyle);
+        return registry.Resolve(registry.GetDefault(typeof(T)), EncodingFormat.Binary, dateStyle);
     }
 }
