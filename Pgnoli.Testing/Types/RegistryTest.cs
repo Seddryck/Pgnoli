@@ -10,6 +10,7 @@ namespace Pgnoli.Testing.Types;
 public class RegistryTest
 {
     [TestCase(typeof(Guid), 2950, 16)]
+    [TestCase(typeof(decimal), 1700, -1)]
     [TestCase(typeof(string), 1043, -1)]
     [TestCase(typeof(byte[]), 17, -1)]
     [TestCase(typeof(PgJson), 114, -1)]

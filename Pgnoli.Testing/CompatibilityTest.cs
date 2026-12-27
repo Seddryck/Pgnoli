@@ -114,7 +114,7 @@ public sealed class CompatibilityTest : IMessageContext
         [1266] = ("timetz", new DateTimeOffset(2000, 1, 1, 12, 0, 0, TimeSpan.FromMinutes(330)), "Explicit offset required. Only time and offset are encoded"),
         [1560] = ("bit", new PgBit("101"), "Exact length when specified"),
         [1562] = ("varbit", new PgVarbit("100000001"), "Maximum length when specified"),
-        [1700] = ("numeric", 42.5m, "Limited to System.Decimal range and precision"),
+        [1700] = ("numeric", 42.12345m, "Limited to System.Decimal range and precision"),
         [2950] = ("uuid", Guid.Parse("00112233-4455-6677-8899-aabbccddeeff"), "Canonical hyphenated text"),
         [3802] = ("jsonb", new PgJsonb("{\"n\":42}"), "Binary version 1"),
     };

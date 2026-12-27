@@ -84,6 +84,12 @@ public class DataRowSerializerTest
 
     [TestCase(EncodingFormat.Text)]
     [TestCase(EncodingFormat.Binary)]
+    public void NumericRows(EncodingFormat format)
+        => CheckRows(format, (1700, 0.0001m), (1700, 1.23456m), (1700, -123.45678m),
+            (1700, decimal.MaxValue), (1700, decimal.MinValue), (1700, 1e-28m));
+
+    [TestCase(EncodingFormat.Text)]
+    [TestCase(EncodingFormat.Binary)]
     public void StringRows(EncodingFormat format)
         => CheckRows(format, (25, ""), (19, "café"), (17, Array.Empty<byte>()), (17, new byte[] { 0, 255 }));
 
