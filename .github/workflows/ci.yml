@@ -6,12 +6,26 @@ on:
     paths-ignore:
       - 'docs/**'
       - 'misc/**'
+      - '.github/workflows/pages.yml'
+      - '.config/dotnet-tools.json'
+      - 'build/site_build.py'
+      - 'build/preview.py'
+      - 'build/snippets.py'
       - 'README.md'
       - 'LICENSE'
       - 'CODE_OF_CONDUCT.md'
       - 'CONTRIBUTING.md'
       - 'SECURITY.md'
   pull_request:
+    paths-ignore:
+      - 'docs/**'
+      - '.github/workflows/pages.yml'
+      - '.config/dotnet-tools.json'
+      - 'build/site_build.py'
+      - 'build/preview.py'
+      - 'build/snippets.py'
+      - 'README.md'
+      - 'CONTRIBUTING.md'
   workflow_dispatch:
 
 permissions:
@@ -192,3 +206,12 @@ jobs:
         run: dotnet nuget push "release/*.nupkg" --source https://api.nuget.org/v3/index.json --api-key "$NUGET_API_KEY" --skip-duplicate
       - name: Publish the matching release and compatibility assets
         run: python build/release.py "$GITHUB_SHA"
+
+  refresh-site:
+    needs: publish
+    permissions:
+      contents: read
+      actions: read
+      pages: write
+      id-token: write
+    uses: ./.github/workflows/pages.yml

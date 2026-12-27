@@ -105,9 +105,8 @@ def generate(root, version, commit):
     inventory = collect(root, targets)
     path = root / "compatibility" / ARCHIVE
     write_bundle(path, version, commit, digest(package.read_bytes()), inventory)
-    with ZipFile(path) as archive:
-        if archive.testzip() or set(archive.namelist()) != {*FILES, "manifest.json"}:
-            raise ValueError("Incomplete release archive")
+    from compatibility import validate
+    validate(path.read_bytes(), path.with_suffix(".zip.sha256").read_text(), "v" + version, commit)
 
 
 if __name__ == "__main__":

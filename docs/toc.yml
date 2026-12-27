@@ -2,3 +2,13 @@
   href: index.md
 - name: Architecture
   href: design.md
+- name: Compatibility
+  items:
+  - name: Protocol messages
+    href: messages-matrix.md
+  - name: PostgreSQL types
+    href: types-matrix.md
+  - name: Authentication
+    href: authentication-matrix.md
+  - name: .NET targets and tests
+    href: frameworks-matrix.md

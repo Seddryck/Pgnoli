@@ -1,6 +1,7 @@
 """Build from fresh staged inputs. Only the validated web/Pgnoli tree is publishable."""
 import argparse
 from snippets import expand
+from compatibility import matrices, resolve
 from html.parser import HTMLParser
 from pathlib import Path
 import shutil
@@ -54,11 +55,15 @@ def check_links(root):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--serve", action="store_true")
+    parser.add_argument("--archive", type=Path)
+    parser.add_argument("--checksum", type=Path)
     args = parser.parse_args()
+    (manifest, data), download = resolve(args.archive, args.checksum)
     if OUT.exists():
         shutil.rmtree(OUT)
     stage = OUT / "docs"
     shutil.copytree(ROOT / "docs", stage)
+    matrices(stage, manifest, data)
     expand(stage, ROOT / "Pgnoli.ConsumerTests")
     subprocess.run(["dotnet", "docfx", "build", str(stage / "docfx.json"),
                     "--warningsAsErrors"], cwd=ROOT, check=True)

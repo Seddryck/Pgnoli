@@ -67,6 +67,15 @@ class ReleaseTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Refusing"):
             publish(self.root, self.commit)
 
+    def test_release_refreshes_pages_only_after_publish(self):
+        pages = Path(".github/workflows/pages.yml").read_text()
+        self.assertIn("  workflow_call:", pages)
+        self.assertNotIn("  workflow_run:", pages)
+        refresh = Path(".github/workflows/ci.yml").read_text().split("\n  refresh-site:\n")[1]
+        self.assertIn("needs: publish", refresh)
+        self.assertIn("uses: ./.github/workflows/pages.yml", refresh)
+        self.assertNotIn("contents: write", refresh)
+
     def test_only_main_push_can_publish(self):
         ci = Path(".github/workflows/ci.yml").read_text()
         build, release = ci.split("\n  publish:\n")

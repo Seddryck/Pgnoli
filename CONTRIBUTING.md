@@ -68,6 +68,21 @@ Open [the project preview](http://localhost:8080/Pgnoli/). Omit `--serve` for CI
 Edit `docs` and its table of contents. The disposable copy and HTML live under
 `artifacts/site`. The build treats DocFX warnings and broken project links as failures.
 
+The default build resolves the latest stable GitHub Release once via the
+authenticated `gh` CLI and downloads the archive and checksum by asset ID.
+For offline review, download the **compatibility** and **packages** CI artifacts
+from one run into the same directory. Run `python build/site_build.py --archive
+path/pgnoli-compatibility.zip --serve`. The adjacent `.sha256` file is required,
+or pass `--checksum path/to/file`. Pull requests can use these fixtures. A
+production build always requires a real release. See the [archive contract](build/compatibility.md).
+
+Keep the repository variable `PGNOLI_PAGES_ENABLED` unset until the first release.
+Run **Pages** manually and inspect the preview artifact under `/Pgnoli/`. Confirm
+all four matrices name the same package and link the tag commit. Check the
+[stable archive URL](https://github.com/Seddryck/Pgnoli/releases/latest/download/pgnoli-compatibility.zip).
+Set `PGNOLI_PAGES_ENABLED=true` only after this smoke test. Successful main
+release runs refresh the site via `workflow_run`.
+
 After a successful preview, select **Settings → Pages → Source → GitHub Actions**
 and restrict the `github-pages` environment to main. Run **Pages** on main.
 Check search, navigation, a nested reference and the old

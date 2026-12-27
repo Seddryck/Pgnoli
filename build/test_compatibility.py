@@ -1,0 +1,67 @@
+from io import BytesIO
+import json
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import unittest
+from zipfile import ZipFile
+
+from bundle import ARCHIVE, FILES, digest, encode
+from compatibility import matrices, validate
+
+
+class ImportTest(unittest.TestCase):
+    def setUp(self):
+        message = dict(name="Ok", direction="Backend", symbol="Pgnoli.Messages.Backend.Authentication.Ok",
+                       code="R/0", hex="520000000800000000", parse="internal", write="public", evidence="wire fixture")
+        ops = {"read": True, "write": True, "evidence": "round trip"}
+        self.data = {
+            "messages.json": [message],
+            "authentication.json": [dict(method="Ok", direction="Backend", code="R/0",
+                                         parse="internal", write="public", evidence="wire fixture")],
+            "types.json": [dict(name="interval", oid=1186, clr="System.TimeSpan", size=16, modifier=0,
+                                isDefault=True, limitation="Calendar months", binary=ops,
+                                text={"read": False, "write": False, "evidence": "rejected"})],
+            "frameworks.json": [dict(target="net8.0", runtime=None, unit="missing", consumer="missing")]
+        }
+
+    def pack(self, omit=None, extra=None, **changes):
+        entries = {name: encode(self.data[name]) for name in FILES}
+        manifest = dict(format=1, version="1.2.3", commit="a" * 40, packageSha256="a" * 64,
+                        files={k: digest(v) for k, v in entries.items()})
+        manifest.update(changes)
+        entries["manifest.json"] = encode(manifest)
+        buf = BytesIO()
+        with ZipFile(buf, "w") as z:
+            for name, value in entries.items():
+                if name != omit:
+                    z.writestr(name, value)
+            if extra:
+                z.writestr(extra, b"")
+        raw = buf.getvalue()
+        return raw, f"{digest(raw)}  {ARCHIVE}"
+
+    def test_attribution_partial_and_unknown(self):
+        manifest, data = validate(*self.pack(), "v1.2.3", "a" * 40)
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            matrices(root, manifest, data)
+            self.assertEqual(len(list(root.glob("*.md"))), 4)
+            for page in root.glob("*.md"):
+                self.assertIn("1.2.3", page.read_text(encoding="utf-8"))
+            self.assertIn("Calendar months", (root / "types-matrix.md").read_text(encoding="utf-8"))
+            self.assertIn("Unknown", (root / "frameworks-matrix.md").read_text(encoding="utf-8"))
+
+    def test_bad_inputs(self):
+        raw, checksum = self.pack()
+        for args in [(raw, "bad"), (raw, checksum, "v2.0.0"), (raw, checksum, None, "b" * 40),
+                     self.pack(format=2), self.pack(files={}), self.pack(omit=FILES[0]),
+                     self.pack(extra="../escape"), self.pack(extra="bad.json")]:
+            with self.assertRaises(ValueError):
+                validate(*args)
+        with self.assertWarns(UserWarning):
+            duplicate = self.pack(extra=FILES[1])
+        with self.assertRaises(ValueError):
+            validate(*duplicate)
+        self.data["messages.json"] *= 2
+        with self.assertRaises(ValueError):
+            validate(*self.pack())
