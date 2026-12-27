@@ -100,6 +100,28 @@ PostgreSQL may normalize them on the server.
 | 1082 | [daterange (3912)](types-matrix.md#oid-3912) | [datemultirange (4535)](types-matrix.md#oid-4535) |
 | 20 | [int8range (3926)](types-matrix.md#oid-3926) | [int8multirange (4536)](types-matrix.md#oid-4536) |
 
+## Geometric types
+
+Each CLR type below has a default mapping in text and binary. Use doubles for
+coordinates, line coefficients and radii. Text accepts PostgreSQL's standard
+output forms shown here. Alternative SQL input spellings are outside this mapping.
+
+| PostgreSQL type | CLR type | Example text |
+| --- | --- | --- |
+| [point (600)](types-matrix.md#oid-600) | `PgPoint` | `(1,-2)` |
+| [lseg (601)](types-matrix.md#oid-601) | `PgLineSegment` | `[(1,-2),(0,3)]` |
+| [path (602)](types-matrix.md#oid-602) | `PgPath` | `[(1,-2),(0,3)]` |
+| [box (603)](types-matrix.md#oid-603) | `PgBox` | `(1,3),(0,-2)` |
+| [polygon (604)](types-matrix.md#oid-604) | `PgPolygon` | `((1,-2),(0,3),(1,3))` |
+| [line (628)](types-matrix.md#oid-628) | `PgLine` | `{1,-2,3}` |
+| [circle (718)](types-matrix.md#oid-718) | `PgCircle` | `<(1,-2),3>` |
+
+For a line, the coefficients represent Ax + By + C = 0. For a box, supply
+the high corner first. Paths and polygons copy the points in order and require
+at least one point. Set `PgPath.IsClosed` through the constructor. A closed
+path uses outer parentheses and an open path uses square brackets.
+These mappings cover built-in geometry only. PostGIS has separate extension types.
+
 ## Custom types
 
 Try [a product code with value 42](extensions.md#a-private-binary-type)

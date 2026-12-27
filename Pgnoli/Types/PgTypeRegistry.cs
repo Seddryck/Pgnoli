@@ -76,6 +76,18 @@ public sealed class PgTypeRegistry
             () => new Binary.PayloadHandler<string>(s => Utf8.GetBytes(ValidateText(s)),
                 bytes => ValidateText(Utf8.GetString(bytes))), defaultForClr: false);
 
+        RegisterGeometry<PgPoint>(600, 16, p => p.Point(), b => GeometryCodec.PointAt(b, 0));
+        RegisterGeometry<PgLineSegment>(601, 32, p => p.Segment(),
+            b => new PgLineSegment(GeometryCodec.PointAt(b, 0), GeometryCodec.PointAt(b, 16)));
+        RegisterGeometry<PgPath>(602, -1, p => p.Path(),
+            b => new PgPath(GeometryCodec.DecodePoints(b, true), b[0] == 1));
+        RegisterGeometry<PgBox>(603, 32, p => p.Box(),
+            b => new PgBox(GeometryCodec.PointAt(b, 0), GeometryCodec.PointAt(b, 16)));
+        RegisterGeometry<PgPolygon>(604, -1, p => p.Polygon(),
+            b => new PgPolygon(GeometryCodec.DecodePoints(b, false)));
+        RegisterGeometry<PgLine>(628, 24, p => p.Line(), GeometryCodec.DecodeLine);
+        RegisterGeometry<PgCircle>(718, 24, p => p.Circle(), GeometryCodec.DecodeCircle);
+
         RegisterRange(3904, 23);
         RegisterMultirange(4451, 3904);
         RegisterRange(3906, 1700);
@@ -189,6 +201,19 @@ public sealed class PgTypeRegistry
     private static string ValidateName(string value)
         => !value.Contains('\0') && Utf8.GetByteCount(value) < 64 ? value
             : throw new FormatException("A PostgreSQL name must fit in 63 UTF-8 bytes and contain no NUL.");
+
+    private void RegisterGeometry<T>(int oid, short size, Func<GeometryParser, T> parse, Func<byte[], T> decode)
+    {
+        Register<T>(new PgType(oid, size, -1),
+            _ => new Text.ValueHandler<T>(GeometryCodec.Format, text =>
+            {
+                var parser = new GeometryParser(text);
+                var value = parse(parser);
+                parser.End();
+                return value;
+            }),
+            () => new Binary.PayloadHandler<T>(GeometryCodec.Encode, decode, size < 0 ? null : size));
+    }
 
     private void RegisterNetwork<T>(int oid, Func<IPAddress, int, T> create) where T : PgNetwork
         => Register<T>(new PgType(oid, -1, -1),
