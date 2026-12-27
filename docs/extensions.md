@@ -45,6 +45,12 @@ A missing binary factory similarly rejects binary. Supply at least one.
 Here ProductCode has its own CLR default. For another OID with an existing
 CLR default use `defaultForClr: false` and an explicit field. Duplicate OIDs
 and duplicate defaults fail. Configure the registry before sharing it.
+For a comma-delimited array of product codes, call
+`var codes = registry.RegisterArray(51002, 51001);` after registering the scalar.
+Use the array OID from your database in place of 51002. Pass `codes` as the
+field type and build a `PgArray` with element OID 51001. This example supports
+binary arrays because the product code provides only a binary handler.
+
 Review [type selection](types.md) and [the registry API](xref:Pgnoli.Types.PgTypeRegistry).
 
 Run `dotnet test Pgnoli.ConsumerTests -f net8.0 --filter FullyQualifiedName~ExtensionTest`

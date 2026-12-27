@@ -14,6 +14,7 @@ using Pgnoli.Messages.Frontend.Handshake;
 using Pgnoli.Messages.Frontend.Query;
 using Pgnoli.Options.DateStyles;
 using Pgnoli.Types;
+using Pgnoli.Types.PgTypes;
 using Pgnoli.Types.TypeHandlers;
 
 namespace Pgnoli.Testing;
@@ -123,7 +124,14 @@ public sealed class CompatibilityTest : IMessageContext
     private object ProbeType(PgTypeRegistry.Mapping mapping)
     {
         var oid = mapping.Type.DataTypeObjectId;
-        var (name, sample, limitation) = Samples[oid];
+        var array = mapping.Type as PgArrayType;
+        var (name, sample, limitation) = Samples[array?.ElementType.DataTypeObjectId ?? oid];
+        if (array != null)
+        {
+            name += "[]";
+            sample = new PgArray(array.ElementType.DataTypeObjectId, new[] { 2 }, new object?[] { sample, null });
+            limitation = $"Explicit element OID {array.ElementType.DataTypeObjectId}. Up to six dimensions. {limitation}".TrimEnd();
+        }
         Assert.That(sample.GetType(), Is.EqualTo(mapping.Clr));
         object Probe(EncodingFormat format, bool registered)
         {
@@ -135,7 +143,17 @@ public sealed class CompatibilityTest : IMessageContext
             }
             var rows = new DataRowSerializer(new[] { field }, TypeHandlerFactory);
             var bytes = rows.Build(sample).GetBytes();
-            Assert.That(rows.Read(bytes).Payload.Values.Single(), Is.EqualTo(sample), $"{oid} {format}");
+            var decoded = rows.Read(bytes).Payload.Values.Single();
+            if (sample is PgArray expected)
+            {
+                var actual = (PgArray)decoded!;
+                Assert.That(actual.ElementOid, Is.EqualTo(expected.ElementOid));
+                Assert.That(actual.Dimensions, Is.EqualTo(expected.Dimensions));
+                Assert.That(actual.LowerBounds, Is.EqualTo(expected.LowerBounds));
+                Assert.That(actual.Values, Is.EqualTo(expected.Values), $"{oid} {format}");
+            }
+            else
+                Assert.That(decoded, Is.EqualTo(sample), $"{oid} {format}");
             if (oid == 1186)
             {
                 var duration = new DataRowSerializer(new[] { FieldDescription.Interval("v", format) }, TypeHandlerFactory);
@@ -145,7 +163,7 @@ public sealed class CompatibilityTest : IMessageContext
         }
         return new { oid, name, clr = mapping.Clr.FullName, size = mapping.Type.DataTypeSize,
             modifier = mapping.Type.TypeModifier, limitation,
-            isDefault = TypeHandlerFactory.Registry.GetDefault(mapping.Clr).DataTypeObjectId == oid,
+            isDefault = array is null && TypeHandlerFactory.Registry.GetDefault(mapping.Clr).DataTypeObjectId == oid,
             text = Probe(EncodingFormat.Text, mapping.Text != null),
             binary = Probe(EncodingFormat.Binary, mapping.Binary != null) };
     }
@@ -155,7 +173,7 @@ public sealed class CompatibilityTest : IMessageContext
     {
         var messages = ProbeMessages();
         var registrations = TypeHandlerFactory.Registry.Registrations.ToArray();
-        Assert.That(registrations.Select(m => m.Type.DataTypeObjectId), Is.EquivalentTo(Samples.Keys));
+        Assert.That(registrations.Where(m => m.Type is not PgArrayType).Select(m => m.Type.DataTypeObjectId), Is.EquivalentTo(Samples.Keys));
         var types = registrations.Select(ProbeType).ToArray();
         if (Environment.GetEnvironmentVariable("PGNOLI_EVIDENCE") is { } folder)
         {
