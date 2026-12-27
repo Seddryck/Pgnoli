@@ -1,3 +1,5 @@
+using System.Net;
+using System.Net.NetworkInformation;
 using Pgnoli.Messages;
 using Pgnoli.Types;
 using Pgnoli.Messages.Backend.Query;
@@ -47,6 +49,25 @@ public class FieldCodecTest
         var handler = Handler(oid, format, modifier);
         var buffer = new Buffer(Field(format == EncodingFormat.Text ? Encoding.UTF8.GetBytes(input) : Convert.FromHexString(input)));
         Assert.Catch(() => handler.Read(ref buffer));
+    }
+
+    [Test]
+    public void Networks()
+    {
+        Check(869, new PgInet(IPAddress.Parse("192.0.2.1"), 24), "192.0.2.1/24", "02180004C0000201");
+        Check(650, new PgCidr(IPAddress.Any, 0), "0.0.0.0/0", "0200010400000000");
+        Check(650, new PgCidr(IPAddress.Parse("2001:db8::"), 32), "2001:db8::/32", "0320011020010DB8000000000000000000000000");
+        Check(869, new PgInet(IPAddress.IPv6Loopback), "::1", "0380001000000000000000000000000000000001");
+        Check(829, new PgMacaddr(PhysicalAddress.Parse("00112233AABB")), "00:11:22:33:aa:bb", "00112233AABB");
+        Check(774, new PgMacaddr8(PhysicalAddress.Parse("0011223344556677")), "00:11:22:33:44:55:66:77", "0011223344556677");
+        Reject(869, "1.2.3.4/33");
+        Reject(869, "::/129");
+        Reject(869, "1/8");
+        Reject(650, "192.0.2.1/24");
+        Reject(650, "02180104C0000201", EncodingFormat.Binary);
+        Reject(869, "03180004C0000201", EncodingFormat.Binary);
+        Reject(829, "00:11:22:33:44:55:66:77");
+        Reject(774, "001122334455", EncodingFormat.Binary);
     }
 
     [Test]
