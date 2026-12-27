@@ -20,6 +20,10 @@ Run `dotnet test Pgnoli.InteropTests --filter FullyQualifiedName~LibpqTls`
 with Python and Psycopg 3 linked to libpq 18. These separate loopback tests
 use a temporary certificate for SSLRequest and direct TLS.
 
+The `CancellationTests.Npgsql` scenario waits for a streaming producer to
+block, calls `NpgsqlCommand.Cancel()` and checks SQLSTATE 57014 before
+reusing the same connection for SELECT 42.
+
 ## Scenario matrix
 
 | Scenario | Npgsql 10.0.3 | psql 17.6 | pgJDBC 42.7.8 | Psycopg 3.2.10 |

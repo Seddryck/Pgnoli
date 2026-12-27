@@ -1,0 +1,133 @@
+using NUnit.Framework;
+using Pgnoli.Handlers;
+using Pgnoli.Messages;
+using Pgnoli.Messages.Backend.Handshake;
+using Pgnoli.Messages.Backend.Query;
+using Pgnoli.Messages.Frontend.Handshake;
+using Pgnoli.Messages.Frontend.Query;
+
+namespace Pgnoli.ConsumerTests;
+
+public class CancellationTest
+{
+    private sealed class Sink : IMessageOutput
+    {
+        public List<Message> Frames { get; } = new();
+        public ValueTask WriteAsync(Message message, CancellationToken token)
+        {
+            Frames.Add(message);
+            return default;
+        }
+        public ValueTask FlushAsync(CancellationToken token) => default;
+    }
+
+    private sealed class Login : AuthenticationHandler
+    {
+        public override ValueTask<AuthenticationResult> AuthenticateAsync(SessionContext session, Message request,
+            CancellationToken token) => new(AuthenticationResult.Accept());
+    }
+
+    private sealed class Block : SimpleQueryHandler
+    {
+        public CancellationToken Active;
+        public override async ValueTask<QueryResult> ExecuteAsync(SessionContext session, Query query, CancellationToken token)
+        {
+            Active = token;
+            await Task.Delay(Timeout.Infinite, token);
+            return QueryResult.Complete();
+        }
+    }
+
+    private sealed class StreamRows : ExtendedQueryHandler
+    {
+        public override ValueTask<QueryResult> ExecuteAsync(SessionContext session, Execute execute, CancellationToken token)
+            => new(QueryResult.Stream(async (_, ct) =>
+            {
+                try { await Task.Delay(Timeout.Infinite, ct); }
+                finally { session.ReportTransaction(TransactionStatus.FailedTransaction); }
+                return QueryResult.Complete();
+            }));
+    }
+
+    [Test]
+    public async Task IsolatesOperationsAndSessions()
+    {
+        var registry = new QueryCancellationRegistry();
+        var sink = new Sink();
+        var first = new Block();
+        var second = new Block();
+        using var a = new MessageDispatcher(sink, authentication: new Login(), simple: first) { Cancellations = registry };
+        using var b = new MessageDispatcher(sink, authentication: new Login(), simple: second) { Cancellations = registry };
+        await a.DispatchAsync(Startup.Message("u", "d").Build());
+        await b.DispatchAsync(Startup.Message("u", "d").Build());
+        var keys = sink.Frames.OfType<BackendKeyData>().Select(m => m.Payload).ToArray();
+        var cancel = CancelRequest.Create(keys[0].ProcessId, keys[0].SecretKey);
+        registry.Cancel(cancel);
+        var query = Query.Create("wait");
+        var one = a.DispatchAsync(query).AsTask();
+        var two = b.DispatchAsync(query).AsTask();
+        registry.Cancel(CancelRequest.Create(0, 0));
+        registry.Cancel(CancelRequest.Create(keys[0].ProcessId, ~keys[0].SecretKey));
+        Assert.That(first.Active.IsCancellationRequested, Is.False);
+        registry.Cancel(cancel);
+        await one.WaitAsync(TimeSpan.FromSeconds(3));
+        Assert.That(second.Active.IsCancellationRequested, Is.False);
+        Assert.That(sink.Frames[^2], Is.TypeOf<ErrorResponse>());
+        Assert.That(((ErrorResponse)sink.Frames[^2]).Payload.SqlState, Is.EqualTo("57014"));
+        Assert.That(sink.Frames[^1], Is.TypeOf<ReadyForQuery>());
+        registry.Cancel(cancel);
+        var next = a.DispatchAsync(query).AsTask();
+        Assert.That(first.Active.IsCancellationRequested, Is.False);
+        registry.Cancel(cancel);
+        await next.WaitAsync(TimeSpan.FromSeconds(3));
+        a.Dispose();
+        registry.Cancel(cancel);
+        registry.Cancel(CancelRequest.Create(keys[1].ProcessId, keys[1].SecretKey));
+        await two.WaitAsync(TimeSpan.FromSeconds(3));
+    }
+
+    [Test]
+    public async Task ConcurrentCancellationAndCompletionLeaveNextOperationUsable()
+    {
+        var registry = new QueryCancellationRegistry();
+        var sink = new Sink();
+        var handler = new Block();
+        using var session = new MessageDispatcher(sink, authentication: new Login(), simple: handler)
+            { Cancellations = registry };
+        await session.DispatchAsync(Startup.Message("u", "d").Build());
+        var key = sink.Frames.OfType<BackendKeyData>().Single().Payload;
+        var cancel = CancelRequest.Create(key.ProcessId, key.SecretKey);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        var pending = session.DispatchAsync(Query.Create("wait"), timeout.Token).AsTask();
+        var token = handler.Active;
+        var signals = Enumerable.Range(0, 8).Select(_ => Task.Run(() => registry.Cancel(cancel))).ToArray();
+        await pending;
+        await Task.WhenAll(signals);
+        Assert.That(token.IsCancellationRequested, Is.True);
+        var retry = session.DispatchAsync(Query.Create("retry"), timeout.Token).AsTask();
+        Assert.That(handler.Active.IsCancellationRequested, Is.False);
+        registry.Cancel(cancel);
+        await retry;
+    }
+
+    [Test]
+    public async Task CancelledStreamDiscardsUntilSync()
+    {
+        var registry = new QueryCancellationRegistry();
+        var sink = new Sink();
+        using var dispatcher = new MessageDispatcher(sink, authentication: new Login(), extended: new StreamRows())
+            { Cancellations = registry };
+        await dispatcher.DispatchAsync(Startup.Message("u", "d").Build());
+        var key = sink.Frames.OfType<BackendKeyData>().Single().Payload;
+        await dispatcher.DispatchAsync(Parse.Sql("wait").Build());
+        await dispatcher.DispatchAsync(Bind.UnnamedPortal.Build());
+        sink.Frames.Clear();
+        var pending = dispatcher.DispatchAsync(Execute.Create("", 0)).AsTask();
+        registry.Cancel(CancelRequest.Create(key.ProcessId, key.SecretKey));
+        await pending.WaitAsync(TimeSpan.FromSeconds(3));
+        await dispatcher.DispatchAsync(Parse.Sql("skipped").Build());
+        Assert.That(sink.Frames.Single(), Is.TypeOf<ErrorResponse>());
+        await dispatcher.DispatchAsync(Sync.Create());
+        Assert.That(sink.Frames.Last().GetBytes(), Is.EqualTo(Convert.FromHexString("5A0000000545")));
+    }
+}

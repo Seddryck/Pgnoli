@@ -15,11 +15,14 @@ internal sealed class FixtureSession : IDisposable
 
     private FrontendMessageReader reader = null!;
 
+    public QueryCancellationRegistry? Cancellations { get; init; }
+    public TaskCompletionSource Blocked { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
     public MessageDispatcher Connect(IMessageOutput output, FrontendMessageReader input)
     {
         reader = input;
-        return dispatcher = new MessageDispatcher(output, authentication: new Login(),
-            simple: new Simple(this), extended: new Extended(this));
+        return dispatcher = new MessageDispatcher(output, authentication: new Login(Cancellations == null),
+            simple: new Simple(this), extended: new Extended(this)) { Cancellations = Cancellations };
     }
 
     public Func<string, FrontendMessageReader, QueryResult>? Copy { get; init; }
@@ -67,7 +70,7 @@ internal sealed class FixtureSession : IDisposable
         }
     }
 
-    private sealed class Login : AuthenticationHandler
+    private sealed class Login(bool includeKey) : AuthenticationHandler
     {
         public override ValueTask<AuthenticationResult> AuthenticateAsync(SessionContext session, Message request,
             CancellationToken token)
@@ -75,7 +78,7 @@ internal sealed class FixtureSession : IDisposable
             var options = session.StartupParameters;
             if (options["user"] != "fixture" || options["database"] != "fixture")
                 throw new InvalidDataException("Unexpected fixture login");
-            return new(AuthenticationResult.Accept(
+            Message[] settings = [
                 ParameterStatus.ServerVersion("17.6").Build(),
                 ParameterStatus.ServerEncoding("UTF8").Build(),
                 ParameterStatus.ClientEncoding(session.ClientEncoding).Build(),
@@ -83,7 +86,8 @@ internal sealed class FixtureSession : IDisposable
                 ParameterStatus.Create("standard_conforming_strings", "on"),
                 ParameterStatus.Create("DateStyle", session.DateStyle),
                 ParameterStatus.Create("TimeZone", "UTC"),
-                BackendKeyData.Create(1, 0)));
+            ];
+            return new(AuthenticationResult.Accept(includeKey ? [.. settings, BackendKeyData.Create(1, 0)] : settings));
         }
     }
 
@@ -130,6 +134,10 @@ internal sealed class FixtureSession : IDisposable
 
             switch (target.Sql)
             {
+                case "select wait":
+                    Blocked.TrySetResult();
+                    await Task.Delay(Timeout.Infinite, ct);
+                    return;
                 case "begin":
                     Session.ReportTransaction(TransactionStatus.InTransaction);
                     await response.CompleteAsync("BEGIN", ct);

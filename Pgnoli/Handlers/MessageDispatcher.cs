@@ -18,6 +18,10 @@ public sealed class MessageDispatcher : IDisposable
     private readonly SimpleQueryHandler simple;
     private readonly ExtendedQueryHandler extended;
     private int busy;
+    private QueryCancellationRegistry.Registration? registration;
+
+    /// <summary>Share across sessions when the host routes CancelRequest to this registry.</summary>
+    public QueryCancellationRegistry? Cancellations { get; init; }
 
     public SessionContext? Session => protocol.Session;
     public AuthenticationResponse? ExpectedResponse => protocol.ExpectedResponse;
@@ -64,6 +68,7 @@ public sealed class MessageDispatcher : IDisposable
 
     private bool ShouldFlush(ProtocolTransition step)
         => step.Action == ProtocolAction.Flush || ExpectedResponse != null ||
+            step.Frames.FirstOrDefault() is ErrorResponse { Payload.SqlState: "57014" } ||
             step.Frames.LastOrDefault() is ReadyForQuery ||
             (step.Action == ProtocolAction.Terminate && step.Frames.Count > 0);
 
@@ -153,9 +158,18 @@ public sealed class MessageDispatcher : IDisposable
                 }
                 var decision = await authentication.AuthenticateAsync(session, request, token);
                 token.ThrowIfCancellationRequested();
-                return decision.Apply(protocol);
+                var loginResult = decision.Apply(protocol);
+                if (Cancellations == null || loginResult.Frames.LastOrDefault() is not ReadyForQuery)
+                    return loginResult;
+                if (loginResult.Frames.Any(frame => frame is BackendKeyData))
+                    throw new InvalidOperationException("The cancellation registry supplies BackendKeyData.");
+                registration = Cancellations.Register();
+                var frames = loginResult.Frames.ToList();
+                frames.Insert(frames.Count - 1, registration.KeyData);
+                return new(loginResult.Action, frames.ToArray());
             case ProtocolAction.ExecuteQuery:
-                return await FinishAsync(step.Action, await simple.ExecuteAsync(session, (Query)request, token), token);
+            case ProtocolAction.ExecutePortal:
+                return await ExecuteAsync(step.Action, request, token);
             case ProtocolAction.ParseStatement:
                 var plan = await extended.PrepareAsync(session, (Parse)request, token);
                 token.ThrowIfCancellationRequested();
@@ -169,11 +183,41 @@ public sealed class MessageDispatcher : IDisposable
                 return failure == null ? protocol.Succeed() : protocol.Fail(failure);
             case ProtocolAction.Describe:
                 return await FinishAsync(step.Action, await extended.DescribeAsync(session, (Describe)request, token), token);
-            case ProtocolAction.ExecutePortal:
-                return await FinishAsync(step.Action, await extended.ExecuteAsync(session, (Execute)request, token), token, (Execute)request);
             default:
                 return step;
         }
+    }
+
+    private async ValueTask<ProtocolTransition> ExecuteAsync(ProtocolAction action, Message request, CancellationToken connection)
+    {
+        var operation = registration?.Begin(connection);
+        var token = operation?.Token ?? connection;
+        var execute = request as Execute;
+        QueryResult result;
+        try
+        {
+            result = execute != null
+                ? await extended.ExecuteAsync(Session!, execute, token)
+                : await simple.ExecuteAsync(Session!, (Query)request, token);
+            token.ThrowIfCancellationRequested();
+            if (result.Producer != null)
+            {
+                var stream = new QueryOutput(Session!, execute, output, token, connection);
+                try { result = await result.Producer(stream, token); }
+                finally { stream.Close(); }
+                stream.CheckCompleted();
+                if (result.Producer != null)
+                    throw new InvalidOperationException("Expected a final query outcome.");
+            }
+            token.ThrowIfCancellationRequested();
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested && !connection.IsCancellationRequested)
+        {
+            return protocol.Fail(ErrorResponse.Error("57014", "canceling statement due to user request").Build());
+        }
+        finally { registration?.End(); }
+
+        return await FinishAsync(action, result, connection);
     }
 
     private static void ValidateResult(ProtocolAction action, QueryResult result)
@@ -198,22 +242,11 @@ public sealed class MessageDispatcher : IDisposable
             _ => frame is RowDescription or DataRow or CommandComplete or EmptyQueryResponse
         };
 
-    private async ValueTask<ProtocolTransition> FinishAsync(ProtocolAction action, QueryResult result, CancellationToken token, Execute? execute = null)
+    private async ValueTask<ProtocolTransition> FinishAsync(ProtocolAction action, QueryResult result, CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
         if (result.Producer != null)
-        {
-            if (action is not (ProtocolAction.ExecuteQuery or ProtocolAction.ExecutePortal))
-                throw new InvalidOperationException("Only Query and Execute can stream results.");
-
-            var stream = new QueryOutput(Session!, execute, output, token);
-            try { result = await result.Producer(stream, token); }
-            finally { stream.Close(); }
-            stream.CheckCompleted();
-            token.ThrowIfCancellationRequested();
-            if (result.Producer != null)
-                throw new InvalidOperationException("Expected a final query outcome.");
-        }
+            throw new InvalidOperationException("Only Query and Execute can stream results.");
         if (result.CopyAdapter is { } adapter)
             result = await RunCopyAsync(result.Kind, adapter, token);
         ValidateResult(action, result);
@@ -262,5 +295,10 @@ public sealed class MessageDispatcher : IDisposable
         return output.WriteAsync(frame, token);
     }
 
-    public void Dispose() => protocol.Dispose();
+    public void Dispose()
+    {
+        registration?.Dispose();
+        registration = null;
+        protocol.Dispose();
+    }
 }

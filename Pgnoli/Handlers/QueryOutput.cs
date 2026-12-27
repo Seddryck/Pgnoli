@@ -8,15 +8,15 @@ namespace Pgnoli.Handlers;
 public sealed class QueryOutput
 {
     private readonly IMessageOutput sink;
-    private readonly CancellationToken cancellation;
+    private readonly CancellationToken cancellation, connection;
     private bool available = true;
     private bool closed;
 
     public SessionContext Session { get; }
     public Execute? Execute { get; }
 
-    internal QueryOutput(SessionContext session, Execute? execute, IMessageOutput sink, CancellationToken cancellation)
-        => (Session, Execute, this.sink, this.cancellation) = (session, execute, sink, cancellation);
+    internal QueryOutput(SessionContext session, Execute? execute, IMessageOutput sink, CancellationToken cancellation, CancellationToken connection)
+        => (Session, Execute, this.sink, this.cancellation, this.connection) = (session, execute, sink, cancellation, connection);
 
     /// <summary>Await each write. Return extended command tags and all errors with the final QueryResult.</summary>
     public async ValueTask WriteAsync(Message frame, CancellationToken token = default)
@@ -27,7 +27,8 @@ public sealed class QueryOutput
         cancellation.ThrowIfCancellationRequested();
         if (frame is not DataRow && (Execute != null || frame is not (RowDescription or CommandComplete or EmptyQueryResponse)))
             throw new InvalidOperationException("Unexpected streaming result frame.");
-        await sink.WriteAsync(frame, token == default ? cancellation : token);
+        // A query cancel may stop before a frame, never halfway through a transport write.
+        await sink.WriteAsync(frame, token == default || token == cancellation ? connection : token);
         available = true;
     }
 

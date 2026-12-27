@@ -141,6 +141,19 @@ ends the connection. See the [loopback TLS tests](https://github.com/Seddryck/Pg
 
 ## Cancellation and protocol negotiation
 
+Create one `QueryCancellationRegistry` per host. Set `PgTransportOptions.Cancel`
+to `registry.Cancel` and initialize each `MessageDispatcher` with
+`Cancellations = registry`. The registry adds BackendKeyData after successful
+authentication, so omit that setting from the authentication handler.
+Dispose each dispatcher on disconnect. The connection loop does this automatically.
+
+Observe the handler token in Query, Execute and streaming producers. Stop
+remaining work when it is cancelled. Report transaction changes before
+propagating cancellation. The dispatcher sends SQLSTATE 57014 on the original
+connection. Simple queries get immediate readiness. Extended queries wait for
+Sync. The connection token still controls shutdown and transport writes.
+COPY adapters use the connection token. See the [Npgsql cancellation test](https://github.com/Seddryck/Pgnoli/blob/main/Pgnoli.InteropTests/CancellationTests.cs).
+
 Pgnoli targets PostgreSQL protocol **3.0** for cancellation. Pass the
 `ProcessId` and `SecretKey` from `BackendKeyData.Payload` to
 `CancelRequest.Create(processId, secretKey)`. The 16-byte untagged frame
