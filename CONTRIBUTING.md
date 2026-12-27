@@ -76,6 +76,17 @@ A failed build leaves the last deployment intact. To roll back, revert the
 site change on main and run Pages again, or restore the original branch
 source `main:/docs` during the initial cutover.
 
+### Tested C# examples
+
+Place `// sample:unique-name` and `// end-sample` around executable code in
+`Pgnoli.ConsumerTests`. Keep setup that the reader needs inside and assertions,
+NUnit attributes and fixture plumbing outside. Use `{{sample:imports unique-name}}`
+on its own line in a guide to combine regions into a copyable program. The site
+links each region to its source. Use `dotnet test Pgnoli.ConsumerTests -f net8.0
+--filter FullyQualifiedName~QuickstartTest` for the first example. The public
+test project compiles every sample in CI. The website checks all identifiers
+without compiling the library.
+
 ## Making Trivial Changes
 
 ### Documentation

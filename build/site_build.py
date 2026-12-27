@@ -1,5 +1,6 @@
 """Build from fresh staged inputs. Only the validated web/Pgnoli tree is publishable."""
 import argparse
+from snippets import expand
 from html.parser import HTMLParser
 from pathlib import Path
 import shutil
@@ -58,6 +59,7 @@ def main():
         shutil.rmtree(OUT)
     stage = OUT / "docs"
     shutil.copytree(ROOT / "docs", stage)
+    expand(stage, ROOT / "Pgnoli.ConsumerTests")
     subprocess.run(["dotnet", "docfx", "build", str(stage / "docfx.json"),
                     "--warningsAsErrors"], cwd=ROOT, check=True)
     site = OUT / "web/Pgnoli"

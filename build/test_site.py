@@ -3,6 +3,23 @@ from tempfile import TemporaryDirectory
 import unittest
 
 from site_build import check_links
+from snippets import expand
+
+
+class SampleTest(unittest.TestCase):
+    def test_require_exactly_one_nonempty_sample(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            page = root / "guide.md"
+            body = "// sample:answer\n    return 42;\n// end-sample\n"
+            for value in ("", body * 2, body.replace("return 42;", "")):
+                (root / "Example.cs").write_text(value)
+                page.write_text("{{sample:answer}}")
+                with self.assertRaisesRegex(ValueError, "guide.md.*answer"):
+                    expand(root, root)
+            (root / "Example.cs").write_text(body)
+            expand(root, root)
+            self.assertIn("```csharp\nreturn 42;\n```", page.read_text())
 
 
 class LinkTest(unittest.TestCase):
