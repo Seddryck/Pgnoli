@@ -44,7 +44,14 @@ public sealed class PgTypeRegistry
         RegisterMac<PgMacaddr>(829, 6, v => v.Address, address => new(address));
         RegisterMac<PgMacaddr8>(774, 8, v => v.Address, address => new(address));
         Register<string>(new Varchar(), _ => new Text.StringTypeHandler(), () => new Binary.StringTypeHandler());
-        Register<char>(new BpChar(), _ => new Text.CharTypeHandler(), () => new Binary.CharTypeHandler());
+        Register<char>(new InternalChar(), _ => new Text.ValueHandler<char>(InternalCharCodec.Format, InternalCharCodec.Parse),
+            () => new Binary.PayloadHandler<char>(v => new[] { checked((byte)v) }, bytes => (char)bytes[0], 1),
+            defaultForClr: false);
+        var bpchar = new BpChar();
+        defaults.Add(typeof(char), bpchar);
+        mappings.Add(bpchar.DataTypeObjectId, new Mapping(typeof(char), bpchar,
+            (_, modifier) => modifier == BpChar.SingleCharacter ? new Text.CharTypeHandler() : new Text.StringTypeHandler(),
+            modifier => modifier == BpChar.SingleCharacter ? new Binary.CharTypeHandler() : new Binary.StringTypeHandler()));
         Register<bool>(new Bool(), _ => new Text.BooleanTypeHandler(), () => new Binary.BooleanTypeHandler());
         Register<short>(new Smallint(), _ => new Text.ShortTypeHandler(), () => new Binary.ShortTypeHandler());
         Register<int>(new Int(), _ => new Text.IntTypeHandler(), () => new Binary.IntTypeHandler());

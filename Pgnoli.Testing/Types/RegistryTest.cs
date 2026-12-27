@@ -9,6 +9,7 @@ namespace Pgnoli.Testing.Types;
 
 public class RegistryTest
 {
+    [TestCase(typeof(char), 1042, -1)]
     [TestCase(typeof(Guid), 2950, 16)]
     [TestCase(typeof(decimal), 1700, -1)]
     [TestCase(typeof(string), 1043, -1)]
@@ -38,6 +39,21 @@ public class RegistryTest
         }
     }
 
+    [TestCase(18, 1, -1)]
+    [TestCase(1042, -1, 5)]
+    [TestCase(1043, -1, -1)]
+    [TestCase(1184, 8, -1)]
+    [TestCase(1266, 12, -1)]
+    [TestCase(2950, 16, -1)]
+    public void BuiltInMetadataAndUnsupportedFormat(int oid, short size, int modifier)
+    {
+        var factory = new TypeHandlerFactory(new IsoYMD());
+        var type = factory.Registry.GetTypeByOid(oid);
+        Assert.That(factory.Registry.ReadMetadata(oid, size, modifier), Is.SameAs(type));
+        var field = new FieldDescription("v", 0, 0, type, (EncodingFormat)2);
+        Assert.Throws<NotSupportedException>(() => factory.Instantiate(field));
+    }
+
     [TestCase(1266, "TimeTzTypeHandler")]
     [TestCase(1184, "TimestampTzTypeHandler")]
     public void ExplicitOidWinsOverClrDefault(int oid, string handlerName)
@@ -45,7 +61,11 @@ public class RegistryTest
         var factory = new TypeHandlerFactory(new IsoYMD());
         foreach (var format in Enum.GetValues<EncodingFormat>())
         {
-            var field = new FieldDescription("t", 0, 0, factory.Registry.GetTypeByOid(oid), format);
+            var field = oid == 1266 ? FieldDescription.TimeTz("t", format) : FieldDescription.TimestampTz("t", format);
+            Assert.That(field.PgType.DataTypeObjectId, Is.EqualTo(oid));
+            Assert.That(factory.Instantiate(field).GetType().Name, Is.EqualTo(handlerName));
+            field.PgType = factory.Registry.ReadMetadata(oid, field.PgType.DataTypeSize, 3);
+            Assert.That(field.PgType.TypeModifier, Is.EqualTo(3));
             Assert.That(factory.Instantiate(field).GetType().Name, Is.EqualTo(handlerName));
         }
     }
@@ -54,7 +74,7 @@ public class RegistryTest
     public void EveryBuiltInSupportsItsAdvertisedFormats()
     {
         var factory = new TypeHandlerFactory(new IsoYMD());
-        foreach (var oid in new[] { 16, 18, 20, 21, 23, 25, 700, 701, 1043, 1082, 1083, 1114, 1184, 1186, 1266, 1700, 2950, 17, 19, 114, 142, 3802, 1560, 1562, 650, 774, 829, 869,
+        foreach (var oid in new[] { 16, 18, 20, 21, 23, 25, 700, 701, 1042, 1043, 1082, 1083, 1114, 1184, 1186, 1266, 1700, 2950, 17, 19, 114, 142, 3802, 1560, 1562, 650, 774, 829, 869,
             1000, 1001, 1002, 1003, 1016, 1005, 1007, 1009, 199, 143, 651, 1021, 1022, 775,
             1040, 1041, 1015, 1182, 1183, 1115, 1185, 1187, 1270, 1561, 1563, 1231, 2951, 3807 })
         {

@@ -58,6 +58,9 @@ for a CLR default. For an explicit OID, pass a `FieldDescription` to `With`.
 
 | PostgreSQL type | OID | CLR value |
 | --- | ---: | --- |
+| "char" | 18 | `char` with explicit OID, one byte |
+| bpchar | 1042 | `char` for character(1), `string` for other widths |
+| timestamptz | 1184 | `DateTimeOffset` by default |
 | uuid | 2950 | `Guid` in standard hyphenated text or 16 network-order bytes |
 | text | 25 | `string` with explicit OID |
 | name | 19 | `string` with explicit OID, up to 63 UTF-8 bytes |

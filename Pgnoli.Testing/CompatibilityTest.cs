@@ -107,6 +107,7 @@ public sealed class CompatibilityTest : IMessageContext
         [774] = ("macaddr8", new PgMacaddr8(PhysicalAddress.Parse("0011223344556677")), ""),
         [829] = ("macaddr", new PgMacaddr(PhysicalAddress.Parse("00112233AABB")), ""),
         [869] = ("inet", new PgInet(IPAddress.Parse("192.0.2.1"), 24), ""),
+        [1042] = ("bpchar", 'x', "CLR char for character(1), string for other widths"),
         [1043] = ("varchar", "abc", ""),
         [1082] = ("date", new DateOnly(2000, 1, 1), ""),
         [1083] = ("time", new TimeOnly(12, 0), ""),
