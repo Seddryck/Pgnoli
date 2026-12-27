@@ -32,6 +32,47 @@ A type handler reads or writes one non-null value. The row serializer
 takes care of the length and NULL marker. To see the boundary, try the
 [mixed row](#encode-and-read-a-mixed-row) below.
 
+## Money and object identifiers
+
+Use `PgMoney` for [money (790)](types-matrix.md#oid-790). Its `MinorUnits`
+property holds the signed 64-bit integer sent in network byte order.
+PostgreSQL's `lc_monetary` determines the scale and display conventions.
+Binary preserves the raw count even when the scale differs between servers.
+Check the scale before interpreting or transferring an amount.
+
+Text reads and writes use the canonical C locale form, such as `-$1,234.56`
+for `new PgMoney(-123456)`. The dollar sign, comma grouping and two decimal
+places are required. Other currency formats are rejected. The handler never
+consults the machine culture or the server locale. Use binary for other
+locales. A CLR `decimal` still selects `numeric`.
+
+A `uint` selects [oid (26)](types-matrix.md#oid-26). The following aliases
+require an explicit field. All use four unsigned big-endian bytes in binary
+and accept only ASCII decimal digits from 0 through 4294967295 in text.
+
+| Identifier type | OID |
+| --- | ---: |
+| [regproc](types-matrix.md#oid-24) | 24 |
+| [regprocedure](types-matrix.md#oid-2202) | 2202 |
+| [regoper](types-matrix.md#oid-2203) | 2203 |
+| [regoperator](types-matrix.md#oid-2204) | 2204 |
+| [regclass](types-matrix.md#oid-2205) | 2205 |
+| [regtype](types-matrix.md#oid-2206) | 2206 |
+| [regconfig](types-matrix.md#oid-3734) | 3734 |
+| [regdictionary](types-matrix.md#oid-3769) | 3769 |
+| [regnamespace](types-matrix.md#oid-4089) | 4089 |
+| [regrole](types-matrix.md#oid-4096) | 4096 |
+| [regcollation](types-matrix.md#oid-4191) | 4191 |
+
+PostgreSQL may return a name like `public.orders`, a signature like
+`abs(integer)` or a placeholder like `-`. These raise `FormatException`.
+Pgnoli never queries a catalog. Request binary or cast to `oid` in SQL
+to receive the number. Cast to `text` to retain the server's spelling.
+
+This row sends `$1.23`, the maximum OID, a numeric `regclass` and a quantity.
+
+{{sample:imports type-imports money-identifiers}}
+
 ## Choose a family
 
 What would change if Answer returned something besides an integer and a label?
