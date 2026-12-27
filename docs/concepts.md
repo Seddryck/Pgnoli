@@ -3,7 +3,7 @@
 A frontend message travels from the client to the server. A backend message
 travels back. Pgnoli exposes `FrontendParser` to server applications.
 The general backend parser is internal. Use a known schema and `DataRowSerializer.Read`
-to inspect a result row. The [message matrix](messages-matrix.md) separates
+to inspect a result row. See [wire examples](messages.md). The [message matrix](messages-matrix.md) separates
 dispatch from serialization.
 
 ## Count bytes on the wire

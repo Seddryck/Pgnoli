@@ -7,6 +7,7 @@ from zipfile import ZipFile
 
 from bundle import ARCHIVE, FILES, digest, encode
 from compatibility import matrices, validate
+from messages import render_messages
 
 
 class ImportTest(unittest.TestCase):
@@ -50,6 +51,19 @@ class ImportTest(unittest.TestCase):
                 self.assertIn("1.2.3", page.read_text(encoding="utf-8"))
             self.assertIn("Calendar months", (root / "types-matrix.md").read_text(encoding="utf-8"))
             self.assertIn("Unknown", (root / "frameworks-matrix.md").read_text(encoding="utf-8"))
+
+    def test_message_coverage(self):
+        manifest, data = validate(*self.pack())
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            page = root / "messages.md"
+            entry = "{{message:Backend R/0 Ok Authentication}}"
+            for bad in ("", entry * 2, entry.replace("Backend", "Frontend")):
+                page.write_text(bad)
+                with self.assertRaisesRegex(ValueError, "messages.md"):
+                    render_messages(root, manifest, data)
+            page.write_text(entry)
+            self.assertEqual(render_messages(root, manifest, data), {"Ok": "backend-ok"})
 
     def test_bad_inputs(self):
         raw, checksum = self.pack()

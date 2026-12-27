@@ -146,7 +146,7 @@ def matrices(stage, manifest, data):
         table(stage, manifest, key + "-matrix", label,
               ["Message", "Direction", "Code", "Parser", "Write", "Evidence"],
               ((r["direction"].lower() + "-" + r[field].lower(),
-                [r[field], r["direction"], f"`{r['code']}`", r["parse"], r["write"], r["evidence"]])
+                [f"[{r[field]}](messages.md#{r['direction'].lower()}-{r[field].lower()})", r["direction"], f"`{r['code']}`", r["parse"], r["write"], r["evidence"]])
                for r in data[key + ".json"]))
 
     def operations(ops):

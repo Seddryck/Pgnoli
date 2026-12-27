@@ -1,0 +1,281 @@
+# Protocol message reference
+
+Use the index to look up a name, direction or code. A frontend message comes
+from the client. A backend message comes from the server. For example, C means
+Close on input and CommandComplete on output. An R code requires its Int32
+authentication subtype. Initial untagged packets use the first four payload
+bytes as the discriminator.
+
+{{message-index}}
+
+## Reading a frame
+
+Follow the [framing guide](concepts.md) and the
+[PostgreSQL v3 message formats](https://www.postgresql.org/docs/17/protocol-message-formats.html).
+Each tagged frame starts with the tag and an Int32 length including itself.
+Untagged frames start with the length. Fields below follow the length in wire
+order. Integers are big-endian. Strings end in a zero byte and use UTF-8.
+Format lists start with an Int16 count followed by that many Int16 codes
+(0 text, 1 binary). Zero entries mean text, one applies to all, otherwise
+match the number of values. Each hex example is a complete tested frame.
+
+{{message:Frontend 04D2162F SslRequest Startup}}
+
+Ask about TLS before Startup. The host replies with a single S or N byte.
+
+**Payload**  No tag. Int32 request code 80877103. Total length 8.
+
+Build with `SslRequest.Create()` and serialize with `GetBytes()`.
+See the [startup exchange](tutorials.md#startup-and-authentication).
+
+{{message:Frontend 00030000 Startup Startup}}
+
+Open a v3.0 session before authentication. The host checks protocol version, user and database.
+
+**Payload**  No tag. Int16 major then minor, repeated key and value strings, final zero. Example user u, database d.
+
+Build with `Startup.Message("u", "d").Build()` and serialize with `GetBytes()`.
+See the [startup exchange](tutorials.md#startup-and-authentication).
+
+{{message:Backend S ParameterStatus Startup}}
+
+Report a setting after authentication or when it changes. Repeat for further settings.
+
+**Payload**  Name string then value string. The example announces client_encoding UTF8.
+
+Build with `ParameterStatus.ClientEncoding("UTF8").Build()` and serialize with `GetBytes()`.
+See the [startup exchange](tutorials.md#startup-and-authentication).
+
+{{message:Backend K BackendKeyData Startup}}
+
+Supply cancellation identity before the first ReadyForQuery. Example values are placeholders. The host owns cancellation handling.
+
+**Payload**  Int32 process ID then Int32 secret key in protocol 3.0. Never log live keys.
+
+Build with `BackendKeyData.Create(1, 2)` and serialize with `GetBytes()`.
+See the [startup exchange](tutorials.md#startup-and-authentication).
+
+{{message:Backend Z ReadyForQuery Startup}}
+
+Signal readiness after startup, a simple query cycle or Sync.
+
+**Payload**  One ASCII transaction status byte. I is idle, T is in a transaction, E is in a failed transaction.
+
+Build with `ReadyForQuery.Create('I')` and serialize with `GetBytes()`.
+See the [startup exchange](tutorials.md#startup-and-authentication).
+
+{{message:Backend R/0 Ok Authentication}}
+
+Confirm successful authentication before reporting settings.
+
+**Payload**  Int32 subtype 0. No trailing data.
+
+Build with `Ok.Create()` and serialize with `GetBytes()`.
+See the [authentication exchange](tutorials.md#startup-and-authentication).
+
+{{message:Backend R/3 CleartextPassword Authentication}}
+
+Request a Password response during login. Use a protected transport and verify credentials in the host.
+
+**Payload**  Int32 subtype 3. No trailing data.
+
+Build with `CleartextPassword.Create()` and serialize with `GetBytes()`.
+See the [authentication exchange](tutorials.md#startup-and-authentication).
+
+{{message:Backend R/5 MD5Password Authentication}}
+
+Represent a legacy challenge before Password. The sample salt is for wire inspection only.
+
+**Payload**  Int32 subtype 5 followed by four salt bytes.
+
+Build with `MD5Password.Create(new byte[] { 1, 2, 3, 4 })` and serialize with `GetBytes()`.
+See the [authentication exchange](tutorials.md#startup-and-authentication).
+
+{{message:Frontend p Password Authentication}}
+
+Respond to a password challenge before Ok. Interpret the payload according to the outstanding challenge.
+
+**Payload**  One password string. The example uses dummy data. This reader expects a terminated string.
+
+Build with `Password.Create("x")` and serialize with `GetBytes()`.
+See the [authentication exchange](tutorials.md#startup-and-authentication).
+
+{{message:Frontend Q Query Simple query}}
+
+Start a simple exchange while ready. A result-bearing command returns a description, rows and completion before readiness.
+
+**Payload**  One query string. The example contains nine SQL bytes plus a terminator.
+
+Build with `Query.Create("SELECT 42")` and serialize with `GetBytes()`.
+See the [simple query exchange](tutorials.md#simple-query).
+
+{{message:Backend I EmptyQueryResponse Simple query}}
+
+Answer an empty query. For a simple query, send ReadyForQuery next. An empty result set from a SELECT still uses CommandComplete.
+
+**Payload**  No payload. Length 4.
+
+Build with `EmptyQueryResponse.Create()` and serialize with `GetBytes()`.
+See the [simple query exchange](tutorials.md#simple-query).
+
+{{message:Frontend P Parse Extended query}}
+
+Define a prepared statement before binding it. An empty name selects the unnamed statement.
+
+**Payload**  Statement name, SQL string, Int16 type count then Int32 OIDs. A zero OID requests inference.
+
+Build with `Parse.Sql("SELECT $1").WithParameterType(23).Build()` and serialize with `GetBytes()`.
+See the [extended query exchange](tutorials.md#parameterized-query).
+
+{{message:Backend 1 ParseComplete Extended query}}
+
+Acknowledge a successful Parse before processing Bind.
+
+**Payload**  No payload. Length 4.
+
+Build with `ParseComplete.Create()` and serialize with `GetBytes()`.
+See the [extended query exchange](tutorials.md#parameterized-query).
+
+{{message:Frontend B Bind Extended query}}
+
+Create a portal from an existing statement before Describe or Execute. The example binds text 42.
+
+**Payload**  Destination and source strings, counted parameter formats, Int16 value count, each Int32 length and value, then counted result formats. A -1 length denotes NULL.
+
+Build with `Bind.UnnamedPortal.WithParameter(EncodingFormat.Text, new byte[] { 52, 50 }).Build()` and serialize with `GetBytes()`.
+See the [extended query exchange](tutorials.md#parameterized-query).
+
+{{message:Backend 2 BindComplete Extended query}}
+
+Acknowledge successful portal creation before Describe or Execute.
+
+**Payload**  No payload. Length 4.
+
+Build with `BindComplete.Create()` and serialize with `GetBytes()`.
+See the [extended query exchange](tutorials.md#parameterized-query).
+
+{{message:Frontend D Describe Extended query}}
+
+Ask for a prepared statement or portal schema before execution.
+
+**Payload**  ASCII S (statement) or P (portal), then name string. Empty selects the unnamed object.
+
+Build with `Describe.UnnamedPortal.Build()` and serialize with `GetBytes()`.
+See the [extended query exchange](tutorials.md#parameterized-query).
+
+{{message:Backend t ParameterDescription Extended query}}
+
+Answer a statement Describe before the result metadata. Portal Describe skips this response.
+
+**Payload**  Unsigned 16-bit count followed by that many Int32 parameter OIDs. The example names int4.
+
+Build with `new ParameterDescription.ParameterDescriptionBuilder().With(23).Build()` and serialize with `GetBytes()`.
+See the [extended query exchange](tutorials.md#parameterized-query).
+
+{{message:Backend n NoData Extended query}}
+
+Answer Describe when the statement or portal has no result columns. For a statement, send ParameterDescription first.
+
+**Payload**  No payload. Length 4.
+
+Build with `NoData.Create()` and serialize with `GetBytes()`.
+See the [extended query exchange](tutorials.md#parameterized-query).
+
+{{message:Frontend E Execute Extended query}}
+
+Run the bound portal after Bind. A positive row limit can suspend execution.
+
+**Payload**  Portal name string and Int32 maximum rows. Zero requests all rows.
+
+Build with `Execute.Create("", 0)` and serialize with `GetBytes()`.
+See the [extended query exchange](tutorials.md#parameterized-query).
+
+{{message:Backend s PortalSuspended Extended query}}
+
+Pause a limited Execute with more rows pending. Keep the portal open for another Execute. Send CommandComplete only on completion.
+
+**Payload**  No payload. Length 4.
+
+Build with `PortalSuspended.Create()` and serialize with `GetBytes()`.
+See the [extended query exchange](tutorials.md#parameterized-query).
+
+{{message:Frontend C Close Extended query}}
+
+Release a portal or statement while processing an extended exchange.
+
+**Payload**  ASCII S for statement or P for portal then name string. Empty identifies the unnamed object.
+
+Build with `Close.UnnamedPortal.Build()` and serialize with `GetBytes()`.
+See the [extended query exchange](tutorials.md#parameterized-query).
+
+{{message:Backend 3 CloseComplete Extended query}}
+
+Acknowledge successful Close. Wait for Sync before returning readiness.
+
+**Payload**  No payload. Length 4.
+
+Build with `CloseComplete.Create()` and serialize with `GetBytes()`.
+See the [extended query exchange](tutorials.md#parameterized-query).
+
+{{message:Frontend H Flush Extended query}}
+
+Ask the server to flush pending output. The host drains its write buffer without sending ReadyForQuery or ending the cycle.
+
+**Payload**  No payload. Length 4.
+
+Build with `Flush.Create()` and serialize with `GetBytes()`.
+See the [extended query exchange](tutorials.md#parameterized-query).
+
+{{message:Frontend S Sync Extended query}}
+
+Finish an extended cycle. Recover from an extended error by discarding commands through Sync, then report readiness.
+
+**Payload**  No payload. Length 4.
+
+Build with `Sync.Create()` and serialize with `GetBytes()`.
+See the [extended query exchange](tutorials.md#parameterized-query).
+
+{{message:Backend T RowDescription Results}}
+
+Describe columns before simple rows or in response to Describe. Retain the ordered schema for DataRow.
+
+**Payload**  Int16 count. Per field, name string, Int32 table OID, Int16 attribute, Int32 type OID, Int16 size, Int32 modifier, Int16 format.
+
+Build with `RowDescription.Message.With<int>("n", EncodingFormat.Text).Build()` and serialize with `GetBytes()`.
+See the [results exchange](tutorials.md#returning-result-sets).
+
+{{message:Backend D DataRow Results}}
+
+Send one tuple per row before CommandComplete. Decode with rows.Read(bytes) on a DataRowSerializer configured for the same ordered fields and settings.
+
+**Payload**  Int16 count then each Int32 byte length and payload. NULL uses -1 without bytes. Empty uses 0. The sample has text 42.
+
+Build with `rows.Build(42)` and serialize with `GetBytes()`.
+See the [results exchange](tutorials.md#returning-result-sets).
+
+{{message:Backend C CommandComplete Results}}
+
+Finish a successful command after its rows. In extended flow wait for Sync before signaling readiness.
+
+**Payload**  One tag string. Pgnoli models counted commands such as SELECT 1 and INSERT 0 1.
+
+Build with `CommandComplete.Select(1).Build()` and serialize with `GetBytes()`.
+See the [results exchange](tutorials.md#returning-result-sets).
+
+{{message:Backend E ErrorResponse Errors}}
+
+Report failure in place of completion. Return to idle after simple query recovery or wait for Sync in extended flow.
+
+**Payload**  Each field has a one-byte key and string. S severity, C SQLSTATE, M message, optional extra fields, final zero. The fixture uses the library severity spelling Error.
+
+Build with `ErrorResponse.Error("0A000", "x").Build()` and serialize with `GetBytes()`.
+See the [errors exchange](tutorials.md#simple-query).
+
+{{message:Frontend X Terminate Termination}}
+
+End the session. Release host state and close the connection without a reply.
+
+**Payload**  No payload. Length 4.
+
+Build with `Terminate.Create()` and serialize with `GetBytes()`.
+See the [termination exchange](tutorials.md#startup-and-authentication).

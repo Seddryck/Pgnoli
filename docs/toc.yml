@@ -6,6 +6,8 @@
   href: concepts.md
 - name: Tutorials
   href: tutorials.md
+- name: Messages
+  href: messages.md
 - name: Architecture
   href: design.md
 - name: Compatibility

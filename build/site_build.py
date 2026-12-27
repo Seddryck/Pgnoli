@@ -1,6 +1,7 @@
 """Build from fresh staged inputs. Only the validated web/Pgnoli tree is publishable."""
 import argparse
 from snippets import expand
+from messages import render_messages
 from compatibility import matrices, resolve
 from html.parser import HTMLParser
 from pathlib import Path
@@ -66,6 +67,7 @@ def main():
     page = stage / "quickstart.md"
     page.write_text(page.read_text(encoding="utf-8").replace("{{version}}", manifest["version"]), encoding="utf-8")
     matrices(stage, manifest, data)
+    render_messages(stage, manifest, data)
     expand(stage, ROOT / "Pgnoli.ConsumerTests")
     subprocess.run(["dotnet", "docfx", "build", str(stage / "docfx.json"),
                     "--warningsAsErrors"], cwd=ROOT, check=True)
