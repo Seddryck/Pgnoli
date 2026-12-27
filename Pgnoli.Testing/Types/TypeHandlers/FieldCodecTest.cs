@@ -51,6 +51,16 @@ public class FieldCodecTest
         Assert.Catch(() => handler.Read(ref buffer));
     }
 
+    [TestCase(EncodingFormat.Text)]
+    [TestCase(EncodingFormat.Binary)]
+    public void BpCharRejectsNulBeforeWritingField(EncodingFormat format)
+    {
+        var output = new Buffer(new byte[16]);
+        Assert.Throws<FormatException>(() => Handler(1042, format, 5).Write('\0', ref output));
+        Assert.Throws<FormatException>(() => Handler(1042, format, 7).Write("a\0b", ref output));
+        Assert.That(output.Position, Is.Zero);
+    }
+
     [Test]
     public void CharacterOidsUseDifferentWireRepresentations()
     {

@@ -10,8 +10,13 @@ namespace Pgnoli.Types.TypeHandlers.Binary
 {
     internal class StringTypeHandler : BaseBinaryTypeHandler<string>
     {
+        private readonly Func<string, string>? validate;
+
+        public StringTypeHandler(Func<string, string>? validate = null)
+            => this.validate = validate;
+
         public override byte[] GetBytes(string value)
-            => Encoding.UTF8.GetBytes(value);
+            => Encoding.UTF8.GetBytes(validate?.Invoke(value) ?? value);
 
         public override string Read(ref Buffer buffer)
         {
