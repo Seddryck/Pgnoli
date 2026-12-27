@@ -20,6 +20,9 @@ namespace Pgnoli.Messages.Backend.Handshake
         public ParameterStatus(byte[] bytes)
             : base(Code, bytes) { }
 
+        internal ParameterStatus(ReadOnlySpan<byte> bytes)
+            : base(Code, bytes) { }
+
         protected internal override void WritePayload(Buffer buffer)
         {
             buffer.WriteCString(Payload.Key);

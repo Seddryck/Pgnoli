@@ -10,6 +10,8 @@ from bundle import digest, package_info
 from compatibility import attribution, require
 
 PARSER = "Pgnoli.Messages.Frontend.FrontendParser"
+BACKEND = "Pgnoli.Messages.Backend.BackendParser"
+BACKEND_PARSE = BACKEND + ".Parse(System.Byte[],System.Int32,System.Int32@)"
 PARSE = PARSER + ".Parse(System.Byte[],System.Int32,System.Int32@)"
 
 
@@ -29,7 +31,7 @@ def inputs(package, manifest, data, folder):
     return targets
 
 
-def signatures(folder):
+def signatures(folder, public_backend):
     # ManagedReference lists declarations under items and external UIDs under references.
     members = {}
     for path in folder.glob("*.yml"):
@@ -39,7 +41,10 @@ def signatures(folder):
             signature = re.search(r"(?m)^ +content: (.+)$", block)
             members[uid] = signature[1] if signature else uid
     require(PARSE in members, f"missing {PARSE} in {folder}")
-    require("Pgnoli.Messages.Backend.BackendParser" not in members, "internal parser in API")
+    if public_backend:
+        require(BACKEND_PARSE in members, f"missing {BACKEND_PARSE} in {folder}")
+    else:
+        require(BACKEND not in members, "internal parser in API")
     return members
 
 
@@ -73,7 +78,9 @@ def generate(stage, manifest, data, archive, download):
     config_path = root / "docfx.json"
     config_path.write_text(json.dumps(config), encoding="utf-8")
     subprocess.run(["dotnet", "docfx", "metadata", str(config_path)], check=True)
-    symbols = {tfm: signatures(root / "output" / tfm) for tfm in targets}
+    public_backend = any(m["direction"] == "Backend" and m["parse"] == "public"
+                         for m in data["messages.json"])
+    symbols = {tfm: signatures(root / "output" / tfm, public_backend) for tfm in targets}
     primary = max(targets, key=lambda tfm: len(symbols[tfm]))
     shutil.copytree(root / "output" / primary, stage / "api")
     namespace_indexes(stage / "api")

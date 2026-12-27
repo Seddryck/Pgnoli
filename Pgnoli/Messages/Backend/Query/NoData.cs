@@ -4,7 +4,7 @@ public sealed class NoData : CodeMessage
 {
     public const char Code = 'n';
 
-    internal NoData(byte[] bytes)
+    internal NoData(ReadOnlySpan<byte> bytes)
         : base(Code, bytes) { }
 
     private NoData() : base(Code) { }

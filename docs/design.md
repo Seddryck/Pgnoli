@@ -138,7 +138,7 @@ See the [mixed-format example](types.md#encode-and-read-a-mixed-row).
 
 ## Reading batched input
 
-FrontendParser.TryParse accepts a ReadOnlySpan<byte>. On success, advance by the consumed byte count, including the optional tag. The message owns only its frame, so the input can immediately be reused. Incomplete input returns false and consumes zero bytes. Keep those bytes and append more input before retrying. Malformed complete messages throw. Parse(byte[], start, out length) remains available for complete messages.
+FrontendParser.TryParse and BackendParser.TryParse accept a ReadOnlySpan<byte>. On success, advance by the consumed byte count, including the optional tag. The message owns only its frame, so the input can immediately be reused. Incomplete input returns false and consumes zero bytes. Keep those bytes and append more input before retrying. Malformed complete messages throw. Parse(byte[], start, out length) remains available for complete messages. BackendParser.Parse(byte[]) reads the first frame at offset zero. The caller supplies the [connection context](concepts.md#read-one-frame-at-a-time). Unsupported backend tags and authentication subtypes throw MessageUnexpectedCodeException.
 
 In a server receive loop, set a per-connection limit for pending bytes and a deadline for completing each frame. After every successful parse, discard the consumed prefix and process any buffered remainder. If parsing needs more data, read only within the remaining budget and deadline. Close the connection when either limit is reached or a complete frame is malformed. Retrying unchanged bytes cannot recover from malformed input.
 

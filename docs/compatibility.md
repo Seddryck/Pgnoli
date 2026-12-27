@@ -15,7 +15,7 @@ adopting an example.
 ## Status legend
 
 **Public** means a consuming application can use the operation.
-**Internal** means Pgnoli dispatches the message in its internal backend parser.
+**Internal** means the operation is available only within the library.
 **Unregistered** means the general parser does not dispatch that variant.
 A public writer can still exist. **Yes** and **No** identify registered operations.
 A listed limitation narrows the domain of values you can safely exchange.
@@ -32,7 +32,7 @@ A package target can run on a newer runtime through roll-forward.
 * [SSL negotiation](messages.md#frontend-sslrequest) and authentication require
   host policy. Do not send an unsupported challenge. Check each R subtype
   separately and distinguish it from [the client's reply](messages.md#frontend-password).
-* The internal backend parser dispatches authentication subtypes 0, 3 and 5
+* `BackendParser` dispatches authentication subtypes 0, 3 and 5
   and [ParameterDescription](messages.md#backend-parameterdescription).
   A statement Describe reports parameter OIDs before RowDescription or
   [NoData](messages.md#backend-nodata). A portal Describe skips the OIDs.

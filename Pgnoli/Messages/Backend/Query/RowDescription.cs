@@ -19,7 +19,7 @@ namespace Pgnoli.Messages.Backend.Query
 
         private readonly PgTypeRegistry registry = PgTypeRegistry.BuiltIns;
 
-        internal RowDescription(byte[] bytes, PgTypeRegistry? registry = null)
+        internal RowDescription(ReadOnlySpan<byte> bytes, PgTypeRegistry? registry = null)
             : base(Code, bytes) { this.registry = registry ?? PgTypeRegistry.BuiltIns; }
 
         protected internal override void WritePayload(Buffer buffer)

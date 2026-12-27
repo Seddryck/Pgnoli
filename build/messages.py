@@ -26,7 +26,7 @@ def render_messages(stage, manifest, data):
         links[name] = target
         index.append(f"| {phase} | {direction} | `{code}` | [{name}](#{target}) |")
         kind = "authentication" if key in auth else "messages"
-        access = {"public": "FrontendParser.Parse or TryParse", "internal": "internal BackendParser",
+        access = {"public": f"{direction}Parser.Parse or TryParse", "internal": "internal BackendParser",
                   "unregistered": "no general parser dispatch"}[m["parse"]]
         return (f"## {direction} {name}\n\n"
                 f"`{code}` · [Parser and writer]({kind}-matrix.md#{target}) · {access} · "

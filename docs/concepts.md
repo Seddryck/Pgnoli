@@ -1,9 +1,13 @@
 # Read one frame at a time
 
 A frontend message travels from the client to the server. A backend message
-travels back. Pgnoli exposes `FrontendParser` to server applications.
-The general backend parser is internal. Use a known schema and `DataRowSerializer.Read`
-to inspect a result row. See [wire examples](messages.md). The [message matrix](messages-matrix.md) separates
+travels back. Use `FrontendParser` for requests and `BackendParser` for responses.
+Create one backend parser per connection with your own `IMessageContext`.
+The parser reads the context and leaves updates to you. When a `RowDescription`
+describes the next rows, set your context's `FieldDescriptions` to
+`description.Payload.Fields.ToArray()` before parsing the first `DataRow`.
+Keep its `TypeHandlerFactory` in sync with connection settings such as `DateStyle`.
+With a known schema, you can also use `DataRowSerializer.Read` directly. See [wire examples](messages.md). The [message matrix](messages-matrix.md) separates
 dispatch from serialization.
 
 ## Count bytes on the wire

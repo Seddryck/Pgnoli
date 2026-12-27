@@ -1,4 +1,4 @@
-﻿using Pgnoli.Options.DateStyles;
+using Pgnoli.Options.DateStyles;
 using Pgnoli.Messages;
 using Pgnoli.Messages.Backend;
 using Pgnoli.Messages.Backend.Handshake;
@@ -22,6 +22,51 @@ namespace Pgnoli.Testing.Messages.Backend
         {
             public FieldDescription[] FieldDescriptions => new[] { new FieldDescription("value", 0, 0, new Int(), EncodingFormat.Binary)};
             public TypeHandlerFactory TypeHandlerFactory => new (new IsoYMD());
+        }
+
+        [Test]
+        public void RequiresContextAndInput()
+        {
+            Assert.Throws<ArgumentNullException>(() => new BackendParser(null!));
+            var parser = new BackendParser(new StubContext());
+            Assert.Throws<ArgumentNullException>(() => parser.Parse(null!));
+            Assert.Throws<ArgumentOutOfRangeException>(() => parser.Parse(Array.Empty<byte>(), 1, out _));
+        }
+
+        [TestCase("520000000C00000005010203FF")]
+        [TestCase("440000000E0001000000040000002A")]
+        [TestCase("3200000004")]
+        public void TryParseWaitsForEveryByteAndOwnsOnlyTheFirstFrame(string hex)
+        {
+            var parser = new BackendParser(new StubContext());
+            var expected = Convert.FromHexString(hex);
+            var input = Convert.FromHexString(hex + "3100000004");
+            for (int i = 0; i < expected.Length; i++)
+            {
+                Assert.That(parser.TryParse(input.AsSpan(0, i), out var partial, out var count), Is.False);
+                Assert.That(partial, Is.Null);
+                Assert.That(count, Is.Zero);
+            }
+
+            Assert.That(parser.TryParse(input, out var message, out var consumed), Is.True);
+            Assert.That(consumed, Is.EqualTo(expected.Length));
+            Assert.That(parser.Parse(input, consumed, out var length), Is.TypeOf<ParseComplete>());
+            Assert.That(length, Is.EqualTo(5));
+            Array.Clear(input);
+            Assert.That(message!.GetBytes(), Is.EqualTo(expected));
+            Assert.That(message.Read(), Is.EqualTo(consumed));
+            Assert.That(MessageSerializer.Serialize(message), Is.EqualTo(expected));
+        }
+
+        [TestCase("3200000003", typeof(MessageUnexpectedLengthException))]
+        [TestCase("327FFFFFFF", typeof(MessageUnexpectedLengthException))]
+        [TestCase("320000000500", typeof(MessageNotFullyConsumedException))]
+        [TestCase("52000000060000520000000800000000", typeof(BufferOverflowException))]
+        [TestCase("FF00000004", typeof(MessageUnexpectedCodeException))]
+        public void TryParseRejectsMalformedOrUnsupportedFrames(string hex, Type error)
+        {
+            var parser = new BackendParser(new StubContext());
+            Assert.Throws(error, () => parser.TryParse(Convert.FromHexString(hex), out _, out _));
         }
 
         [Test]

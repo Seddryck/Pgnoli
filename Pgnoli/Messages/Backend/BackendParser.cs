@@ -1,69 +1,100 @@
-using Pgnoli.Messages;
-using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
+using System.Diagnostics.CodeAnalysis;
 
-namespace Pgnoli.Messages.Backend
+namespace Pgnoli.Messages.Backend;
+
+/// <summary>Reads one tagged server frame at a time for a single connection.</summary>
+/// <remarks>The caller maintains the current result schema and connection settings.</remarks>
+public sealed class BackendParser
 {
-    internal class BackendParser
+    private readonly IMessageContext context;
+
+    private Query.DataRowSerializer? rows;
+
+    private Query.DataRowSerializer GetRowSerializer()
     {
-        private readonly IMessageContext Context;
+        var fields = context.FieldDescriptions;
+        var settings = context.TypeHandlerFactory;
+        if (rows == null || !rows.Matches(fields, settings))
+            rows = new Query.DataRowSerializer(fields, settings);
+        return rows;
+    }
 
-        private Query.DataRowSerializer? rows;
+    /// <summary>Use the supplied context for row descriptions and data rows.</summary>
+    public BackendParser(IMessageContext context)
+        => this.context = context ?? throw new ArgumentNullException(nameof(context));
 
-        private Query.DataRowSerializer GetRowSerializer()
-        {
-            var fields = Context.FieldDescriptions;
-            var settings = Context.TypeHandlerFactory;
-            if (rows == null || !rows.Matches(fields, settings))
-                rows = new Query.DataRowSerializer(fields, settings);
-            return rows;
-        }
+    /// <summary>Read the first complete frame at offset zero.</summary>
+    public Message Parse(byte[] bytes) => Parse(bytes, 0, out _);
 
-        public BackendParser(IMessageContext context)
-            => Context = context;
-
-        public Message Parse(byte[] bytes)
-        {
-            var message = Decode(bytes);
-            message.Read();
+    /// <summary>Read a complete frame at the given offset. Use TryParse for incremental reads.</summary>
+    /// <param name="bytes">Input containing at least one complete frame.</param>
+    /// <param name="start">Zero-based byte offset of the frame.</param>
+    /// <param name="length">Number of bytes consumed, including the tag.</param>
+    /// <returns>An independent snapshot of the first frame.</returns>
+    /// <exception cref="ArgumentNullException">The input array is null.</exception>
+    /// <exception cref="MessageUnexpectedLengthException">The declared length is invalid or the payload is incomplete.</exception>
+    public Message Parse(byte[] bytes, int start, out int length)
+    {
+        ArgumentNullException.ThrowIfNull(bytes);
+        var input = bytes.AsSpan(start);
+        if (TryParse(input, out var message, out length))
             return message;
-        }
+        if (input.IsEmpty)
+            throw new BufferEmptyException();
 
-        protected Message Decode(byte[] bytes) 
-        { 
-            ArgumentNullException.ThrowIfNull(bytes);
-            if (bytes.Length == 0)
-                throw new BufferEmptyException();
+        const int prefix = 1;
+        if (input.Length < prefix + sizeof(int))
+            throw new BufferOverflowException(input.Length, prefix, sizeof(int));
+        throw new MessageUnexpectedLengthException(typeof(Message),
+            System.Buffers.Binary.BinaryPrimitives.ReadInt32BigEndian(input[prefix..]), input.Length - prefix);
+    }
 
-            var code = (char)bytes[0];
-            return code switch
+    /// <summary>Returns false with zero consumed bytes for incomplete input. Malformed or unsupported frames throw.</summary>
+    /// <param name="input">Pending bytes from one connection.</param>
+    /// <param name="message">The decoded snapshot or null for a partial frame.</param>
+    /// <param name="consumed">Byte count to discard from the start of the input.</param>
+    /// <returns>True when a complete message was decoded.</returns>
+    public bool TryParse(ReadOnlySpan<byte> input, [NotNullWhen(true)] out Message? message, out int consumed)
+    {
+        message = null;
+        consumed = 0;
+        const int prefix = 1;
+        if (!new MessageReader(input).TryGetFrameLength(prefix, out int length))
+            return false;
+
+        var result = DecodeFrame(input[..length]);
+        consumed = result.Read();
+        message = result;
+        return true;
+    }
+
+    private Message DecodeFrame(ReadOnlySpan<byte> bytes)
+    {
+        var code = (char)bytes[0];
+        return code switch
+        {
+            Handshake.BackendKeyData.Code           => new Handshake.BackendKeyData(bytes),
+            Handshake.ReadyForQuery.Code            => new Handshake.ReadyForQuery(bytes),
+            Handshake.ParameterStatus.Code          => new Handshake.ParameterStatus(bytes),
+            Authentication.Ok.Code                  => new MessageReader(bytes).ReadDiscriminator(1) switch
             {
-                Handshake.BackendKeyData.Code           => new Handshake.BackendKeyData(bytes),
-                Handshake.ReadyForQuery.Code            => new Handshake.ReadyForQuery(bytes),
-                Handshake.ParameterStatus.Code            => new Handshake.ParameterStatus(bytes),
-                Authentication.Ok.Code                  => new MessageReader(bytes).ReadDiscriminator(1) switch
-                {
-                    0 => new Authentication.Ok(bytes),
-                    3 => new Authentication.CleartextPassword(bytes),
-                    5 => new Authentication.MD5Password(bytes),
-                    int subtype => throw new MessageUnexpectedCodeException("authentication", subtype),
-                },
-                Query.ParameterDescription.Code         => new Query.ParameterDescription(bytes),
-                Query.BindComplete.Code                 => new Query.BindComplete(bytes),
-                Query.CloseComplete.Code                => new Query.CloseComplete(bytes),
-                Query.CommandComplete.Code              => new Query.CommandComplete(bytes),
-                Query.DataRow.Code                      => new Query.DataRow(bytes, GetRowSerializer()),
-                Query.ErrorResponse.Code                => new Query.ErrorResponse(bytes),
-                Query.EmptyQueryResponse.Code           => new Query.EmptyQueryResponse(bytes),
-                Query.NoData.Code                       => new Query.NoData(bytes),
-                Query.PortalSuspended.Code              => new Query.PortalSuspended(bytes),
-                Query.ParseComplete.Code                => new Query.ParseComplete(bytes),
-                Query.RowDescription.Code               => new Query.RowDescription(bytes, Context.TypeHandlerFactory.Registry),
-                _ => throw new MessageUnexpectedCodeException(code, bytes),
-            };
-        }
+                0 => new Authentication.Ok(bytes),
+                3 => new Authentication.CleartextPassword(bytes),
+                5 => new Authentication.MD5Password(bytes),
+                int subtype => throw new MessageUnexpectedCodeException("authentication", subtype),
+            },
+            Query.ParameterDescription.Code         => new Query.ParameterDescription(bytes),
+            Query.BindComplete.Code                 => new Query.BindComplete(bytes),
+            Query.CloseComplete.Code                => new Query.CloseComplete(bytes),
+            Query.CommandComplete.Code              => new Query.CommandComplete(bytes),
+            Query.DataRow.Code                      => new Query.DataRow(bytes, GetRowSerializer()),
+            Query.ErrorResponse.Code                => new Query.ErrorResponse(bytes),
+            Query.EmptyQueryResponse.Code           => new Query.EmptyQueryResponse(bytes),
+            Query.NoData.Code                       => new Query.NoData(bytes),
+            Query.PortalSuspended.Code              => new Query.PortalSuspended(bytes),
+            Query.ParseComplete.Code                => new Query.ParseComplete(bytes),
+            Query.RowDescription.Code               => new Query.RowDescription(bytes, context.TypeHandlerFactory.Registry),
+            _ => throw new MessageUnexpectedCodeException(code, bytes.ToArray()),
+        };
     }
 }

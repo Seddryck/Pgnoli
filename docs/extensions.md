@@ -24,7 +24,7 @@ truncated frame and passing this extension to the standard parser all throw.
 Applications cannot add parser registrations at runtime. To propose a standard
 message, add its implementation in Pgnoli/Messages, wire its tag and discriminator
 into [FrontendParser.DecodeFrame](https://github.com/Seddryck/Pgnoli/blob/main/Pgnoli/Messages/Frontend/FrontendParser.cs)
-or the internal [BackendParser.Decode](https://github.com/Seddryck/Pgnoli/blob/main/Pgnoli/Messages/Backend/BackendParser.cs)
+or [BackendParser.DecodeFrame](https://github.com/Seddryck/Pgnoli/blob/main/Pgnoli/Messages/Backend/BackendParser.cs)
 and add [dispatch and independent frame tests](https://github.com/Seddryck/Pgnoli/blob/main/Pgnoli.Testing/CompatibilityTest.cs).
 Use `dotnet test Pgnoli.Testing -f net8.0 --filter "FullyQualifiedName~CompatibilityTest|FullyQualifiedName~FramingTest"`.
 

@@ -11,7 +11,7 @@ namespace Pgnoli.Messages.Backend.Authentication
     {
         public const char Code = 'R';
 
-        internal CleartextPassword(byte[] bytes)
+        internal CleartextPassword(ReadOnlySpan<byte> bytes)
             : base(Code, bytes) { }
 
         internal CleartextPassword()

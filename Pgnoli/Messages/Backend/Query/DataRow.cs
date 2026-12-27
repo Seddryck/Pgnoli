@@ -11,7 +11,7 @@ public sealed class DataRow : CodeMessage
     internal DataRow(DataRowSerializer serializer, DataRowPayload payload) : base(Code)
         => (this.serializer, Payload) = (serializer, payload);
 
-    internal DataRow(byte[] bytes, DataRowSerializer serializer) : base(Code, bytes)
+    internal DataRow(ReadOnlySpan<byte> bytes, DataRowSerializer serializer) : base(Code, bytes)
         => this.serializer = serializer;
 
     internal DataRow(byte[] bytes, FieldDescription[] fields, TypeHandlerFactory factory)

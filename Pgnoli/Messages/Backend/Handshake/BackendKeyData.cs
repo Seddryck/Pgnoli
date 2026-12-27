@@ -20,6 +20,9 @@ namespace Pgnoli.Messages.Backend.Handshake
         public BackendKeyData(byte[] bytes)
             : base(Code, bytes) { }
 
+        internal BackendKeyData(ReadOnlySpan<byte> bytes)
+            : base(Code, bytes) { }
+
         protected internal override void WritePayload(Buffer buffer)
         {
             buffer.WriteInt(Payload.ProcessId);

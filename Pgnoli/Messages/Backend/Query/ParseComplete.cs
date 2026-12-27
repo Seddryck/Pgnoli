@@ -10,7 +10,7 @@ namespace Pgnoli.Messages.Backend.Query
     {
         public const char Code = '1';
 
-        internal ParseComplete(byte[] bytes)
+        internal ParseComplete(ReadOnlySpan<byte> bytes)
             : base(Code, bytes) { }
 
         internal ParseComplete()

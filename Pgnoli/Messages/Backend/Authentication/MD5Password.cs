@@ -12,7 +12,7 @@ namespace Pgnoli.Messages.Backend.Authentication
 
         public MD5PasswordPayload Payload { get; private set; }
 
-        internal MD5Password (byte[] bytes)
+        internal MD5Password(ReadOnlySpan<byte> bytes)
             : base(Code, bytes) { }
 
         internal MD5Password (MD5PasswordPayload payload)

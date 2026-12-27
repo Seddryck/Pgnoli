@@ -14,6 +14,9 @@ namespace Pgnoli.Messages.Backend.Authentication
         public Ok(byte[] bytes)
             : base(Code, bytes) { }
 
+        internal Ok(ReadOnlySpan<byte> bytes)
+            : base(Code, bytes) { }
+
         public Ok()
             : base(Code) { }
 

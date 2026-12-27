@@ -22,14 +22,14 @@ For example, a frontend `Flush` has no payload. Its wire length includes the fou
 - Work under `Pgnoli/Messages/{Frontend,Backend}` in the matching phase. Follow [Sync](../../../Pgnoli/Messages/Frontend/Query/Sync.cs) for a tag-only command, [Query](../../../Pgnoli/Messages/Frontend/Query/Query.cs) and its codec for a string payload, or [Startup](../../../Pgnoli/Messages/Frontend/Handshake/Startup.cs) for an untagged frame.
 - Derive tagged messages from `CodeMessage` and untagged messages from `Message`. Use the supplied `Buffer` in `WritePayload` and `ReadPayload`. [MessageSerializer](../../../Pgnoli/Messages/MessageSerializer.cs) owns the tag, length and end-of-frame check. Encode C strings with `WriteCString` and read them with `ReadStringUntilNullTerminator`. Count encoded bytes for byte lengths.
 - For fixed arguments, return a fresh message through `Create` and `MessageSerializer.Build`. For optional or repeated fields, snapshot mutable inputs on each builder `Build()`. Preserve existing entry points.
-- Wire frontend decoding into `FrontendParser.DecodeFrame` using the single-frame span constructor. For backend decoding, use the internal `BackendParser.Decode` and its context when needed. For a shared tag, check the discriminator before selecting a subtype.
+- Wire frontend decoding into `FrontendParser.DecodeFrame` using the single-frame span constructor. For backend decoding, use `BackendParser.DecodeFrame` and its context when needed. For a shared tag, check the discriminator before selecting a subtype.
 
 ## Prove the contract
 
 Add NUnit cases beside the matching message in `Pgnoli.Testing/Messages`. Use literal hex via `Convert.FromHexString` or an existing `ResourceBytesReader` fixture. Register new text fixtures as embedded resources in `Pgnoli.Testing.csproj`.
 
 1. Assert exact outbound bytes. Parse independent bytes through the correct parser and assert the concrete type and field values. Compare fresh `MessageSerializer.Serialize` output too, since `GetBytes()` can return the original frame.
-2. For frontend input, test every incomplete prefix with `TryParse` (false, null message, zero consumed), two concatenated frames, and a complete malformed frame that must throw. For backend input, exercise parser dispatch with the required `IMessageContext`.
+2. For both directions, test every incomplete prefix with `TryParse` (false, null message, zero consumed), two concatenated frames, and a complete malformed frame that must throw. For backend input, exercise parser dispatch with the required `IMessageContext`.
 3. Exercise applicable edge cases such as non-ASCII text, missing terminators, mismatched counts and unexpected trailing payload. Verify repeated `Read()` calls are stable and later builder mutations leave earlier messages unchanged. Cover new public entry points in `Pgnoli.ConsumerTests`.
 
 Run the new fixture first. These examples exercise existing reference cases from the repository root. Replace the fixture and target framework as appropriate.
