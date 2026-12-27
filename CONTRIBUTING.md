@@ -26,7 +26,9 @@ We love pull requests from everyone. By participating in this project, you agree
     feature/my_contribution main`. Please avoid working directly on the
     `main` branch.
 * Make commits of logical units.
-* Make sure your commit messages are explicit.
+* Make sure your commit messages are explicit. Until the first stable 1.0.0
+  release, CI rejects commit subjects and pull request titles starting with
+  `fix!:` or `fix(scope)!:` because GitVersion would bump the major version.
 * Make sure you have added the necessary tests for your changes.
 * If possible, run _all_ the tests (for _all_ .NET versions supported) to assure nothing else was accidentally broken.
 * Check the [CI workflow](https://github.com/Seddryck/Pgnoli/actions/workflows/ci.yml) in GitHub Actions.
