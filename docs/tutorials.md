@@ -48,6 +48,15 @@ before calling [ProtocolStateMachine.Receive](protocol.md).
 
 ## Protocol version negotiation
 
+Pass a policy to each state machine or dispatcher. By default the server
+accepts 3.0 and negotiates newer 3.x clients down to 3.0. With
+`ProtocolVersions.Both`, clients requesting 3.2 or higher within 3.x get
+3.2. A 3.1 request falls back to 3.0 because 3.1 is reserved. With
+`ProtocolVersions.V3_2`, requests below 3.2 fail. Every policy rejects
+a different major version.
+
+See the [tested policy example](design.md#cancellation-and-protocol-negotiation).
+
 The state machine handles version selection. When driving it directly, send
 its negotiation frame before handling the authentication action.
 Suppose a client requests a newer 3.x minor version and sends an unknown
@@ -93,8 +102,7 @@ A cancellation arrives as a `CancelRequest` on a **second connection**.
 Intercept it before the Startup check or the state machine. Match both
 values, signal the running command if they match and close the second
 connection without a reply. The original connection carries the query
-outcome. Keep the key out of logs. Pgnoli supports the
-[fixed four-byte key used by protocol 3.0](design.md#cancellation-and-protocol-negotiation).
+outcome. Keep the key out of logs. See [key sizes for 3.0 and 3.2](design.md#cancellation-and-protocol-negotiation).
 
 ## Ready for queries
 

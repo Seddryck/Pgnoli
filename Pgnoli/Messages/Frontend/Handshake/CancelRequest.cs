@@ -1,11 +1,21 @@
 namespace Pgnoli.Messages.Frontend.Handshake;
 
-/// <summary>Protocol 3.0 cancellation packet using the values from BackendKeyData.</summary>
+/// <summary>Cancellation packet using the values from BackendKeyData.</summary>
 public sealed class CancelRequest : Message
 {
     internal const int RequestCode = 80877102;
 
-    public readonly record struct CancelRequestPayload(int ProcessId, int SecretKey);
+    public readonly record struct CancelRequestPayload(int ProcessId, int SecretKey)
+    {
+        internal CancellationKey Key { get; init; } = new(SecretKey);
+        public int SecretKey
+        {
+            get => Key.LegacyValue;
+            init => Key = new(value);
+        }
+        public byte[] GetSecretKeyBytes() => Key.Bytes.ToArray();
+        public override string ToString() => $"ProcessId = {ProcessId}, SecretKey = [redacted]";
+    }
     public CancelRequestPayload Payload { get; private set; }
 
     internal CancelRequest(ReadOnlySpan<byte> bytes) : base(bytes) { }
@@ -16,7 +26,7 @@ public sealed class CancelRequest : Message
     {
         buffer.WriteInt(RequestCode);
         buffer.WriteInt(Payload.ProcessId);
-        buffer.WriteInt(Payload.SecretKey);
+        Payload.Key.Write(buffer);
     }
 
     protected internal override void ReadPayload(Buffer buffer)
@@ -24,8 +34,11 @@ public sealed class CancelRequest : Message
         var code = buffer.ReadInt();
         if (code != RequestCode)
             throw new MessageUnexpectedCodeException(nameof(CancelRequest), code);
-        Payload = new CancelRequestPayload(buffer.ReadInt(), buffer.ReadInt());
+        Payload = new CancelRequestPayload(buffer.ReadInt(), 0) { Key = CancellationKey.Read(buffer) };
     }
+
+    public static CancelRequest Create(int processId, ReadOnlySpan<byte> secretKey)
+        => MessageSerializer.Build(new CancelRequest(new CancelRequestPayload(processId, 0) { Key = new(secretKey) }));
 
     public static CancelRequest Create(int processId, int secretKey)
         => MessageSerializer.Build(new CancelRequest(new CancelRequestPayload(processId, secretKey)));

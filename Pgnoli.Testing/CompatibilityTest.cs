@@ -89,6 +89,11 @@ public sealed class CompatibilityTest : IMessageContext
 
     private object[] ProbeMessages()
     {
+        var variable = Convert.FromHexString("0102030405");
+        Assert.That(CancelRequest.Create(1, variable).GetBytes(),
+            Is.EqualTo(Convert.FromHexString("0000001104D2162E000000010102030405")));
+        Assert.That(BackendKeyData.Create(1, variable).GetBytes(),
+            Is.EqualTo(Convert.FromHexString("4B0000000D000000010102030405")));
         var frames = Frames().ToArray();
         var concrete = typeof(Message).Assembly.GetExportedTypes()
             .Where(t => !t.IsAbstract && typeof(Message).IsAssignableFrom(t));

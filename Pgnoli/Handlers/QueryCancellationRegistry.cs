@@ -10,12 +10,12 @@ public sealed class QueryCancellationRegistry
 {
     private readonly ConcurrentDictionary<int, Registration> sessions = new();
 
-    internal Registration Register()
+    internal Registration Register(Version version)
     {
         while (true)
         {
             var id = RandomNumberGenerator.GetInt32(1, int.MaxValue);
-            var registration = new Registration(this, id);
+            var registration = new Registration(this, id, version.Minor == 2 ? 32 : 4);
             if (sessions.TryAdd(id, registration)) return registration;
         }
     }
@@ -31,7 +31,7 @@ public sealed class QueryCancellationRegistry
     {
         private readonly QueryCancellationRegistry registry;
         private readonly int id;
-        private readonly byte[] key = RandomNumberGenerator.GetBytes(4);
+        private readonly byte[] key;
         private Operation? active;
 
         // Keep the source alive until both the execution and any concurrent Cancel have returned.
@@ -55,11 +55,10 @@ public sealed class QueryCancellationRegistry
             }
         }
 
-        internal Registration(QueryCancellationRegistry registry, int id)
-            => (this.registry, this.id) = (registry, id);
+        internal Registration(QueryCancellationRegistry registry, int id, int length)
+            => (this.registry, this.id, key) = (registry, id, RandomNumberGenerator.GetBytes(length));
 
-        internal BackendKeyData KeyData => BackendKeyData.Create(id,
-            System.Buffers.Binary.BinaryPrimitives.ReadInt32BigEndian(key));
+        internal BackendKeyData KeyData => BackendKeyData.Create(id, key);
 
         internal CancellationTokenSource Begin(CancellationToken connection)
         {
@@ -73,7 +72,7 @@ public sealed class QueryCancellationRegistry
         internal void Cancel(CancelRequest request)
         {
             var operation = Volatile.Read(ref active);
-            if (operation == null || !CryptographicOperations.FixedTimeEquals(key, request.GetBytes().AsSpan(12)))
+            if (operation == null || !CryptographicOperations.FixedTimeEquals(key, request.Payload.Key.Bytes))
                 return;
             operation.Signal();
         }

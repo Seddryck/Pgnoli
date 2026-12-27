@@ -154,12 +154,25 @@ connection. Simple queries get immediate readiness. Extended queries wait for
 Sync. The connection token still controls shutdown and transport writes.
 COPY adapters use the connection token. See the [Npgsql cancellation test](https://github.com/Seddryck/Pgnoli/blob/main/Pgnoli.InteropTests/CancellationTests.cs).
 
-Pgnoli targets PostgreSQL protocol **3.0** for cancellation. Pass the
+Choose `ProtocolVersions.V3_0` (default), `V3_2` or `Both` on the state
+machine or dispatcher. For example, use
+`new MessageDispatcher(ProtocolVersions.Both, output, authentication: login)`
+in the connection factory. The effective version is per session.
+[Compare the three policies](tutorials.md#protocol-version-negotiation).
+
+{{sample:protocol-versions}}
+
+For protocol **3.0**, pass the
 `ProcessId` and `SecretKey` from `BackendKeyData.Payload` to
 `CancelRequest.Create(processId, secretKey)`. The 16-byte untagged frame
 contains the length, request code 80877102, process ID and key as four
 big-endian 32-bit integers. Treat the key as opaque and keep it out of logs.
-Protocol 3.2 variable-length cancellation keys are unsupported.
+For **3.2**, the registry issues 32 random bytes. Both messages accept
+4 through 256 bytes in their span-based `Create` overloads. Read a copy
+with `Payload.GetSecretKeyBytes()`. The legacy integer accessor throws
+for larger keys. The cancellation connection has no negotiated version,
+so its frame length determines the key length. The registry checks the
+entire key against the target session.
 
 `GSSENCRequest.Create()` builds the eight-byte untagged request
 `0000000804D21630` (code 80877104). The frontend parser distinguishes both
@@ -172,8 +185,8 @@ The `v` frame carries the full 32-bit version word as sent by
 [PostgreSQL](https://github.com/postgres/postgres/blob/REL_17_STABLE/src/backend/tcop/backend_startup.c),
 then a 32-bit count and that many NUL-terminated UTF-8 option names.
 `Payload.SupportedVersion` preserves the received word and
-`Payload.UnrecognizedOptions` retains order and duplicates. Reading a newer
-version does not change the cancellation format.
+`Payload.UnrecognizedOptions` retains order and duplicates. Use the negotiated version
+when issuing BackendKeyData.
 
 ## Framing and serialization
 

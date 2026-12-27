@@ -35,8 +35,28 @@ public sealed class ProtocolTransition
 public sealed class ProtocolStateMachine : IDisposable
 {
     private enum Phase { Initial, Startup, Authentication, Ready, Extended, CopyIn, CopyOut, Terminated }
+    private readonly ProtocolVersions versions;
     private Phase phase;
     private Message? pending;
+
+    public ProtocolStateMachine() : this(ProtocolVersions.V3_0) { }
+
+    public ProtocolStateMachine(ProtocolVersions versions)
+    {
+        if (versions is not (ProtocolVersions.V3_0 or ProtocolVersions.V3_2 or ProtocolVersions.Both))
+            throw new ArgumentOutOfRangeException(nameof(versions));
+        this.versions = versions;
+    }
+
+    private short SelectMinor(Startup.StartupPayload request)
+    {
+        if (request.Major == 3)
+        {
+            if ((ushort)request.Minor >= 2 && versions != ProtocolVersions.V3_0) return 2;
+            if (versions != ProtocolVersions.V3_2) return 0;
+        }
+        throw new NotSupportedException("Unsupported PostgreSQL protocol version.");
+    }
 
     /// <summary>Apply to FrontendParser before decoding the next challenge reply.</summary>
     public AuthenticationResponse? ExpectedResponse { get; private set; }
@@ -94,7 +114,12 @@ public sealed class ProtocolStateMachine : IDisposable
         {
             var options = startup.Payload.Options.Keys.Where(name =>
                 name.StartsWith("_pq_.", StringComparison.Ordinal)).ToArray();
-            try { Session = new SessionContext(startup, 0); }
+            short minor;
+            try
+            {
+                minor = SelectMinor(startup.Payload);
+                Session = new SessionContext(startup, minor);
+            }
             catch (NotSupportedException ex)
             {
                 Dispose();
@@ -102,9 +127,9 @@ public sealed class ProtocolStateMachine : IDisposable
             }
             phase = Phase.Authentication;
             pending = startup;
-            if (startup.Payload.Minor == 0 && options.Length == 0)
+            if (startup.Payload.Minor == minor && options.Length == 0)
                 return new(ProtocolAction.Authenticate);
-            var negotiation = Backend.Handshake.NegotiateProtocolVersion.Message(0x00030000);
+            var negotiation = Backend.Handshake.NegotiateProtocolVersion.Message(0x00030000 + minor);
             foreach (var option in options)
                 negotiation.WithOption(option);
             return new(ProtocolAction.Authenticate, negotiation.Build());
@@ -218,6 +243,9 @@ public sealed class ProtocolStateMachine : IDisposable
             throw new InvalidOperationException("Expected a SASL response.");
         if (settings.Any(m => m is not (Backend.Handshake.ParameterStatus or Backend.Handshake.BackendKeyData)))
             throw new ArgumentException("Expected ParameterStatus or BackendKeyData.", nameof(settings));
+        if (Session!.ProtocolVersion.Minor == 0 && settings.OfType<Backend.Handshake.BackendKeyData>()
+            .Any(data => data.Payload.Key.Length != 4))
+            throw new ArgumentException("Protocol 3.0 requires a four-byte cancellation key.", nameof(settings));
         var frames = settings.Prepend<Message>(Ok.Create());
         return Ready((final == null ? frames : frames.Prepend(final)).ToArray());
     }
