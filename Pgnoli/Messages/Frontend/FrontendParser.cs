@@ -5,11 +5,27 @@ namespace Pgnoli.Messages.Frontend;
 
 public enum AuthenticationResponse { Password, GSSResponse, SASLInitialResponse, SASLResponse }
 
+/// <summary>Per-connection selectors for the next frontend frame.</summary>
+public readonly record struct FrontendDecodeContext(ProtocolPhase Phase, AuthenticationResponse ExpectedResponse);
+
 /// <summary>Reads one PostgreSQL client frame at a time, including untagged startup packets.</summary>
 public class FrontendParser
 {
+    private readonly PgMessageRegistry registry;
+
+    public FrontendParser() => registry = PgMessageRegistry.Default;
+
+    public FrontendParser(PgMessageRegistry registry)
+        => this.registry = (registry ?? throw new ArgumentNullException(nameof(registry))).Freeze();
+
+    public FrontendDecodeContext Context { get; set; }
+
     /// <summary>Interpret tag p according to the outstanding challenge on this connection.</summary>
-    public AuthenticationResponse ExpectedResponse { get; set; }
+    public AuthenticationResponse ExpectedResponse
+    {
+        get => Context.ExpectedResponse;
+        set => Context = Context with { ExpectedResponse = value };
+    }
 
     /// <summary>Read a complete frame at the given offset. Use TryParse for incremental reads.</summary>
     /// <param name="bytes">Input containing at least one complete frame.</param>
@@ -41,29 +57,7 @@ public class FrontendParser
     /// <param name="consumed">Byte count to discard from the start of the input.</param>
     /// <returns>True when a complete message was decoded.</returns>
     public bool TryParse(ReadOnlySpan<byte> input, [NotNullWhen(true)] out Message? message, out int consumed)
-    {
-        message = null;
-        consumed = 0;
-        if (input.IsEmpty)
-            return false;
-        int prefix = input[0] == 0 ? 0 : 1;
-        Message result;
-        try
-        {
-            if (!new MessageReader(input).TryGetFrameLength(prefix, out int length))
-                return false;
-
-            result = DecodeFrame(input[..length]);
-        }
-        catch
-        {
-            Telemetry.Error("parse");
-            throw;
-        }
-        consumed = result.Read();
-        message = result;
-        return true;
-    }
+        => registry.TryParse(input, Context, null, out message, out consumed);
 
     /// <summary>Reads one owned frame from segmented input. Incomplete input consumes zero bytes.</summary>
     /// <exception cref="InvalidDataException">The header declares more than maxFrameBytes including the tag.</exception>
@@ -114,42 +108,5 @@ public class FrontendParser
         }
     }
 
-    protected Message Decode(byte[] bytes) => DecodeFrame(bytes);
-
-    private Message DecodeFrame(ReadOnlySpan<byte> bytes)
-    {
-        var code = (char)bytes[0];
-        return code switch
-        {
-            '\0'                            => new MessageReader(bytes).ReadDiscriminator(0) switch
-            {
-                Handshake.CancelRequest.RequestCode => new Handshake.CancelRequest(bytes),
-                Handshake.SslRequest.RequestCode => new Handshake.SslRequest(bytes),
-                Handshake.GSSENCRequest.RequestCode => new Handshake.GSSENCRequest(bytes),
-                int version when version >> 16 is > 0 and < 1234 => new Handshake.Startup(bytes),
-                int request => throw new MessageUnexpectedCodeException("startup request or protocol version", request),
-            },
-            Authentication.Password.Code    => ExpectedResponse switch
-            {
-                AuthenticationResponse.Password => new Authentication.Password(bytes),
-                AuthenticationResponse.GSSResponse => new Authentication.GSSResponse(bytes),
-                AuthenticationResponse.SASLInitialResponse => new Authentication.SASLInitialResponse(bytes),
-                AuthenticationResponse.SASLResponse => new Authentication.SASLResponse(bytes),
-                _ => throw new InvalidOperationException("Unknown authentication response.")
-            },
-            Copy.CopyData.Code              => new Copy.CopyData(bytes),
-            Copy.CopyDone.Code              => new Copy.CopyDone(bytes),
-            Copy.CopyFail.Code              => new Copy.CopyFail(bytes),
-            Query.Bind.Code                 => new Query.Bind(bytes),
-            Query.Close.Code                => new Query.Close(bytes),
-            Query.Describe.Code             => new Query.Describe(bytes),
-            Query.Execute.Code              => new Query.Execute(bytes),
-            Query.Parse.Code                => new Query.Parse(bytes),
-            Query.Flush.Code                => new Query.Flush(bytes),
-            Query.Sync.Code                 => new Query.Sync(bytes),
-            Query.Query.Code                => new Query.Query(bytes),
-            Handshake.Terminate.Code        => new Handshake.Terminate(bytes),
-            _ => throw new MessageUnexpectedCodeException(code, bytes.ToArray()),
-        };
-    }
+    protected Message Decode(byte[] bytes) => Parse(bytes, 0, out _);
 }

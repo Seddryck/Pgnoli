@@ -7,7 +7,13 @@ namespace Pgnoli.Server;
 /// <summary>Reads owned frontend snapshots from a caller-owned pipe, one operation at a time.</summary>
 public sealed class FrontendMessageReader
 {
-    private readonly FrontendParser parser = new();
+    private readonly FrontendParser parser;
+
+    public FrontendDecodeContext Context
+    {
+        get => parser.Context;
+        set => parser.Context = value;
+    }
     private readonly PipeReader input;
     private readonly int maxFrameBytes;
     private long examinedBytes;
@@ -20,7 +26,11 @@ public sealed class FrontendMessageReader
     }
 
     public FrontendMessageReader(PipeReader input, int maxFrameBytes = 16 * 1024 * 1024)
+        : this(input, PgMessageRegistry.Default, maxFrameBytes) { }
+
+    public FrontendMessageReader(PipeReader input, PgMessageRegistry registry, int maxFrameBytes = 16 * 1024 * 1024)
     {
+        parser = new FrontendParser(registry);
         this.input = input ?? throw new ArgumentNullException(nameof(input));
         if (maxFrameBytes < sizeof(int))
             throw new ArgumentOutOfRangeException(nameof(maxFrameBytes));

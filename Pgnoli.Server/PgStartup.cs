@@ -38,7 +38,7 @@ public static partial class PgConnection
             return;
         }
 
-        await StartSessionAsync(transport.Current, packet, connect, token);
+        await StartSessionAsync(transport.Current, packet, options.Messages, connect, token);
     }
 
     private sealed class StartupTransport : IAsyncDisposable
@@ -69,7 +69,7 @@ public static partial class PgConnection
                     continue;
                 }
 
-                var packet = await ReadStartupPacketAsync(Current, header, token);
+                var packet = await ReadStartupPacketAsync(Current, header, options.Messages, token);
                 if (packet is not (SslRequest or GSSENCRequest)) return packet;
                 await RequestEncryptionAsync(packet is SslRequest, token);
             }
@@ -89,7 +89,7 @@ public static partial class PgConnection
             => protectedStream != null && protectedStream != stream ? protectedStream.DisposeAsync() : default;
     }
 
-    private static async Task<Message> ReadStartupPacketAsync(Stream stream, byte[] header, CancellationToken token)
+    private static async Task<Message> ReadStartupPacketAsync(Stream stream, byte[] header, PgMessageRegistry registry, CancellationToken token)
     {
         await FillAsync(stream, header.AsMemory(1), token);
         int length = BinaryPrimitives.ReadInt32BigEndian(header);
@@ -98,7 +98,7 @@ public static partial class PgConnection
         var bytes = new byte[length];
         header.CopyTo(bytes, 0);
         await FillAsync(stream, bytes.AsMemory(4), token);
-        return new FrontendParser().Parse(bytes, 0, out _);
+        return new FrontendParser(registry).Parse(bytes, 0, out _);
     }
 
     private static async Task<Stream?> NegotiateEncryptionAsync(Stream stream, PgTransportOptions options,
@@ -115,14 +115,14 @@ public static partial class PgConnection
             ?? throw new AuthenticationException("GSS encryption failed.");
     }
 
-    private static async Task StartSessionAsync(Stream stream, Message packet,
+    private static async Task StartSessionAsync(Stream stream, Message packet, PgMessageRegistry registry,
         Func<IMessageOutput, FrontendMessageReader, MessageDispatcher> connect, CancellationToken token)
     {
         var input = PipeReader.Create(stream, new StreamPipeReaderOptions(leaveOpen: true));
         var output = PipeWriter.Create(stream, new StreamPipeWriterOptions(leaveOpen: true));
         try
         {
-            var reader = new FrontendMessageReader(input);
+            var reader = new FrontendMessageReader(input, registry);
             await RunSessionAsync(reader, connect(new BackendMessageWriter(output), reader), packet, token);
         }
         finally

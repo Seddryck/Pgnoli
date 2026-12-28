@@ -1,6 +1,5 @@
 using Pgnoli.Handlers;
 using Pgnoli.Messages;
-using Pgnoli.Messages.Frontend;
 
 namespace Pgnoli.Server;
 
@@ -34,7 +33,7 @@ public static partial class PgConnection
                     if (action == ProtocolAction.Terminate) break;
                     if (action is ProtocolAction.CopyIn or ProtocolAction.CopyOut)
                         throw new NotSupportedException("Manual COPY handoff requires a host loop. Supply a COPY adapter to run inside dispatch.");
-                    reader.ExpectedResponse = dispatcher.ExpectedResponse ?? AuthenticationResponse.Password;
+                    reader.Context = dispatcher.DecodeContext;
                 }
             }
         }

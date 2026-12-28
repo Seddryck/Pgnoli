@@ -144,7 +144,7 @@ with a protocol error.
 | --- | --- | --- |
 | Initial | Optional SslRequest | `NegotiateSsl`. Transport sends the single-byte reply and handles TLS. Call `Succeed()` to wait for Startup. |
 | Initial or after SSL | Startup | Create one session and dispatch `Authenticate`. Unsupported settings end the connection with an error. |
-| Authenticating | `Challenge(message)`, then the expected reply | Set `FrontendParser.ExpectedResponse` from `protocol.ExpectedResponse.Value` before reading Password, GSSResponse, SASLInitialResponse or SASLResponse. Dispatch `Authenticate` again for each matching reply. |
+| Authenticating | `Challenge(message)`, then the expected reply | Set `parser.Context = protocol.DecodeContext` before reading Password, GSSResponse, SASLInitialResponse or SASLResponse. Dispatch `Authenticate` again for each matching reply. |
 | Authenticating | `Succeed()` or `AcceptAuthentication(settings)` | Write Ok, any ParameterStatus and BackendKeyData supplied by the host, then ReadyForQuery. |
 | Before login | Unexpected Query or other illegal input | Fatal protocol error and termination. Submitting another request while the host still owes an outcome throws `InvalidOperationException`. |
 | Ready or extended | Query | `ExecuteQuery` clears unnamed objects. Write results for each statement. Call `Succeed()` once at the end for one ReadyForQuery. |
@@ -221,7 +221,7 @@ The dispatcher and all four handlers ship in Pgnoli.
    or implement `NegotiateSslAsync` to send the raw response and finish negotiation.
    `AuthenticationHandler.AuthenticateAsync` receives Startup and each reply.
    Return Reject, Challenge, Accept or AcceptSasl. The default rejects every login.
-   Before reading each frame set `parser.ExpectedResponse = dispatcher.ExpectedResponse ?? AuthenticationResponse.Password`.
+   Before reading each frame set `parser.Context = dispatcher.DecodeContext`.
    AcceptSasl sends SASLFinal before Ok. Supply any ParameterStatus or BackendKeyData as settings.
 3. Return `QueryResult.Complete` with rows and command tags, or `QueryResult.Fail`
    with the error and any preceding results. Report transaction changes on the supplied

@@ -25,6 +25,7 @@ public sealed class MessageDispatcher : IDisposable
 
     public SessionContext? Session => protocol.Session;
     public AuthenticationResponse? ExpectedResponse => protocol.ExpectedResponse;
+    public FrontendDecodeContext DecodeContext => protocol.DecodeContext;
 
     public MessageDispatcher(IMessageOutput output, StartupHandler? startup = null,
         AuthenticationHandler? authentication = null, SimpleQueryHandler? simple = null,
