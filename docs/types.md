@@ -214,3 +214,27 @@ for enums (CLR enum, size 4), domains (base CLR type and size) and composites
 (ordered `PgComposite`, size -1). The registry does no catalog discovery.
 Composites support the formats common to all fields. These OIDs vary by database
 and do not appear in the built-in matrix.
+
+## Full-text search values
+
+If you previously registered custom handlers for 3614 or 3615, remove those
+registrations before upgrading. These OIDs now have built-in mappings and
+duplicate registration throws `ArgumentException` even with `defaultForClr: false`.
+Convert your values to the types below and keep any application-specific
+validation in your application.
+
+[tsvector](types-matrix.md#oid-3614) (OID 3614) defaults to `PgTsVector`.
+Supply unique lexemes in UTF-8 byte order. Each lexeme takes up to 256 strictly
+increasing positions from 1 through 16383. Weight D is the default.
+[tsquery](types-matrix.md#oid-3615) (OID 3615) defaults to `PgTsQuery`.
+Compose Term, Not, And, Or and Phrase nodes. Phrase defaults to distance 1
+and accepts 0 through 16384. A null root is an empty query, distinct from SQL NULL.
+Both types have variable size and support text and binary.
+
+{{sample:extension-imports full-text-fields}}
+
+The example writes `'a':1A` and a prefix query restricted to weight A.
+Lexemes are limited to 2047 UTF-8 bytes. Queries allow up to 32767 nodes
+and 256 levels. Text input accepts quoted lexemes with doubled quotes and
+escaped backslashes. Supply normalized values. Pgnoli does no stemming,
+dictionary lookup or query execution.

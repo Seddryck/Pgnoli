@@ -24,6 +24,12 @@ public sealed class PgTypeRegistry
 
     public PgTypeRegistry()
     {
+        Register<PgTsVector>(new PgType(3614, -1, -1),
+            _ => new Text.ValueHandler<PgTsVector>(Text.FullTextParser.Format, Text.FullTextParser.ParseVector),
+            () => new Binary.PayloadHandler<PgTsVector>(Binary.FullTextBinary.Encode, Binary.FullTextBinary.DecodeVector));
+        Register<PgTsQuery>(new PgType(3615, -1, -1),
+            _ => new Text.ValueHandler<PgTsQuery>(Text.FullTextParser.Format, Text.FullTextParser.ParseQuery),
+            () => new Binary.PayloadHandler<PgTsQuery>(Binary.FullTextBinary.Encode, Binary.FullTextBinary.DecodeQuery));
         Register<PgMoney>(new PgType(790, 8, -1), _ => new Text.ValueHandler<PgMoney>(MoneyCodec.Format, MoneyCodec.Parse),
             () => new Binary.PayloadHandler<PgMoney>(MoneyCodec.Encode, bytes => new(BinaryPrimitives.ReadInt64BigEndian(bytes)), 8));
         RegisterIdentifier(26, defaultForClr: true);

@@ -15,6 +15,32 @@ namespace Pgnoli.ConsumerTests;
 public class DataRowSerializerTest
 {
     [Test]
+    public void FullTextFieldsKeepFollowingColumnAligned()
+    {
+        // sample:full-text-fields
+        var factory = new TypeHandlerFactory(new DateStyleFactory().Instantiate("ISO, YMD"));
+        var schema = RowDescription.Using(factory.Registry)
+            .With<PgTsVector>("document", EncodingFormat.Text)
+            .With<PgTsQuery>("query", EncodingFormat.Binary)
+            .With<int>("id", EncodingFormat.Binary).Build();
+        var rows = new DataRowSerializer(schema.Payload.Fields, factory);
+        var document = new PgTsVector(new PgTsLexeme("a", new PgTsPosition(1, 'A')));
+        var query = new PgTsQuery(new PgTsQuery.Term("a", PgTsWeights.A, true));
+        var row = rows.Build(document, query, 42);
+        // end-sample
+        var expected = Convert.FromHexString("44000000250003000000062761273A314100000009000000010108016100000000040000002A");
+        Assert.That(row.GetBytes(), Is.EqualTo(expected));
+        var values = rows.Read(expected).Payload.Values;
+        Assert.That(((PgTsVector)values[0]!).Lexemes.Single().Positions.Single(), Is.EqualTo(new PgTsPosition(1, 'A')));
+        Assert.That(values[1], Is.EqualTo(query));
+        Assert.That(values[2], Is.EqualTo(42));
+        var next = rows.Read(rows.Build(new PgTsVector(), null, 43).GetBytes()).Payload.Values;
+        Assert.That(((PgTsVector)next[0]!).Lexemes, Is.Empty);
+        Assert.That(next[1], Is.Null);
+        Assert.That(next[2], Is.EqualTo(43));
+    }
+
+    [Test]
     public void CustomFieldsKeepFollowingColumnAligned()
     {
         // sample:custom-fields
