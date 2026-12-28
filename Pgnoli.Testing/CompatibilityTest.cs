@@ -26,6 +26,24 @@ public sealed class CompatibilityTest : IMessageContext
     public FieldDescription[] FieldDescriptions { get; } = { FieldDescription.Int("n", EncodingFormat.Text) };
     public TypeHandlerFactory TypeHandlerFactory { get; } = new(new IsoYMD());
 
+    [Test]
+    public void ApplicationOidsStayLocalToTheRegistry()
+    {
+        var local = new PgTypeRegistry();
+        local.RegisterEnum(51010, new Dictionary<DayOfWeek, string> { [DayOfWeek.Monday] = "mon" });
+        local.RegisterDomain(51011, 51010);
+        var type = local.RegisterComposite(51012, 51011);
+        foreach (var format in new[] { EncodingFormat.Text, EncodingFormat.Binary })
+        {
+            var field = new FieldDescription("v", 0, 0, type, format);
+            Assert.Throws<KeyNotFoundException>(() => TypeHandlerFactory.Instantiate(field));
+            var rows = new DataRowSerializer(new[] { field }, new TypeHandlerFactory(new IsoYMD(), local));
+            var bytes = rows.Build(new PgComposite(51012, DayOfWeek.Monday)).GetBytes();
+            var value = (PgComposite)rows.Read(bytes).Payload.Values.Single()!;
+            Assert.That(value.Values.Single(), Is.EqualTo(DayOfWeek.Monday));
+        }
+    }
+
     // Complete, independent frames.
     private IEnumerable<(Message Value, string Hex)> Frames()
     {

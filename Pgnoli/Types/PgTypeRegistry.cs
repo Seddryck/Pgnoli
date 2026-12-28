@@ -172,6 +172,65 @@ public sealed class PgTypeRegistry
         RegisterArray(6157, 4536);
     }
 
+    /// <summary>Map CLR enum values to exact PostgreSQL labels in both formats.</summary>
+    public PgEnumType<T> RegisterEnum<T>(int oid, IReadOnlyDictionary<T, string> labels,
+        bool defaultForClr = true) where T : struct, Enum
+    {
+        ArgumentNullException.ThrowIfNull(labels);
+        var names = labels.ToDictionary(pair => pair.Key, pair => ValidateName(pair.Value ?? throw new ArgumentException("Missing enum label.", nameof(labels))));
+        var values = names.ToDictionary(pair => pair.Value, pair => pair.Key, StringComparer.Ordinal);
+        string Format(T value) => names.TryGetValue(value, out var label) ? label
+            : throw new InvalidCastException($"Unmapped enum value for OID {oid}.");
+        T Parse(string label) => values.TryGetValue(label, out var value) ? value
+            : throw new FormatException($"Unknown enum label for OID {oid}.");
+
+        var type = new PgEnumType<T>(oid, names);
+        Register<T>(type, _ => new Text.ValueHandler<T>(Format, Parse),
+            () => new Binary.PayloadHandler<T>(v => Utf8.GetBytes(Format(v)), b => Parse(Utf8.GetString(b))),
+            defaultForClr);
+        return type;
+    }
+
+    private Mapping LookupNested(int oid)
+    {
+        var mapping = Lookup(oid);
+        // An OID alone gives no character width. Reserve the char default for known character(1).
+        return mapping.Type is BpChar
+            ? mapping with { Clr = typeof(string), Type = new PgType(oid, -1, -1) }
+            : mapping;
+    }
+
+    /// <summary>Use an existing mapping under a distinct domain OID, without enforcing SQL constraints.</summary>
+    public PgDomainType RegisterDomain(int oid, int baseOid)
+    {
+        var scalar = LookupNested(baseOid);
+        var type = new PgDomainType(oid, scalar.Type);
+        int modifier = scalar.Type.TypeModifier;
+        var mapping = new Mapping(scalar.Clr, type,
+            scalar.Text == null ? null : (style, _) => scalar.Text(style, modifier),
+            scalar.Binary == null ? null : _ => scalar.Binary(modifier));
+        if (!mappings.TryAdd(oid, mapping))
+            throw new ArgumentException($"OID {oid} is already registered.", nameof(oid));
+        return type;
+    }
+
+    /// <summary>Register ordered field OIDs. All fields must support at least one common format.</summary>
+    public PgCompositeType RegisterComposite(int oid, params int[] fieldOids)
+    {
+        var fields = fieldOids.Select(LookupNested).ToArray();
+        var type = new PgCompositeType(oid, fields.Select(f => f.Type).ToArray());
+        Register<PgComposite>(type, fields.Any(f => f.Text == null) ? null : style =>
+        {
+            var codec = new CompositeCodec(type, fields.Select(f => f.Text!(style, f.Type.TypeModifier)).ToArray());
+            return new Text.ValueHandler<PgComposite>(codec.Format, codec.Parse);
+        }, fields.Any(f => f.Binary == null) ? null : () =>
+        {
+            var codec = new CompositeCodec(type, fields.Select(f => f.Binary!(f.Type.TypeModifier)).ToArray());
+            return new Binary.PayloadHandler<PgComposite>(codec.Encode, codec.Decode);
+        }, defaultForClr: false);
+        return type;
+    }
+
     /// <summary>Register a range using the formats and modifier of an existing subtype.</summary>
     public PgRangeType RegisterRange(int rangeOid, int subtypeOid)
     {

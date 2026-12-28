@@ -15,6 +15,32 @@ namespace Pgnoli.ConsumerTests;
 public class DataRowSerializerTest
 {
     [Test]
+    public void CustomFieldsKeepFollowingColumnAligned()
+    {
+        // sample:custom-fields
+        var registry = new PgTypeRegistry();
+        registry.RegisterEnum(51010, new Dictionary<DayOfWeek, string> { [DayOfWeek.Monday] = "mon" });
+        var day = registry.RegisterDomain(51011, 51010);
+        var slot = registry.RegisterComposite(51012, 51011, 25);
+        var factory = new TypeHandlerFactory(new DateStyleFactory().Instantiate("ISO, YMD"), registry);
+        var schema = RowDescription.Using(registry)
+            .With(new FieldDescription("slot", 0, 0, slot, EncodingFormat.Text))
+            .With(new FieldDescription("day", 0, 0, day, EncodingFormat.Binary))
+            .With<int>("id", EncodingFormat.Binary).Build();
+        var rows = new DataRowSerializer(schema.Payload.Fields, factory);
+        var row = rows.Build(new PgComposite(51012, DayOfWeek.Monday, ""), DayOfWeek.Monday, 42);
+        // end-sample
+        var expected = Convert.FromHexString("4400000021000300000008286D6F6E2C222229000000036D6F6E000000040000002A");
+        Assert.That(row.GetBytes(), Is.EqualTo(expected));
+        var values = rows.Read(expected).Payload.Values;
+        Assert.That(((PgComposite)values[0]!).Values, Is.EqualTo(new object[] { DayOfWeek.Monday, "" }));
+        Assert.That(values[1], Is.EqualTo(DayOfWeek.Monday));
+        Assert.That(values[2], Is.EqualTo(42));
+        Assert.That(rows.Read(rows.Build(null, null, 43).GetBytes()).Payload.Values,
+            Is.EqualTo(new object?[] { null, null, 43 }));
+    }
+
+    [Test]
     public void MoneyAndIdentifiersKeepFollowingColumnAligned()
     {
         // sample:money-identifiers

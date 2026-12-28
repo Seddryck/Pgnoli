@@ -60,3 +60,22 @@ Review [type selection](types.md) and configure `PgTypeRegistry` before creating
 
 Run `dotnet test Pgnoli.ConsumerTests -f net8.0 --filter FullyQualifiedName~ExtensionTest`
 to verify bytes, reuse, NULL handling and rejection cases.
+
+## Enums, domains and composites
+
+Replace the example OIDs with your database's OIDs. Register dependencies
+first and list composite fields in wire order, omitting dropped columns.
+
+{{sample:extension-imports custom-fields}}
+
+Enum labels are case-sensitive UTF-8 strings in both formats. Missing labels
+raise FormatException on read and unmapped values raise InvalidCastException
+on write. A domain keeps its own field OID and uses the base CLR value and
+handlers. It leaves constraints to PostgreSQL. Use explicit fields for domains
+and composites. Nested composites use another PgComposite as the field value.
+A null field has no text between separators or binary length -1. Empty strings
+use two quotes or binary length zero. Unknown OIDs raise KeyNotFoundException.
+
+When registering a domain or composite by OID, Pgnoli has no declared width
+for `bpchar` (1042). Use `string` for these values, including `character(1)`.
+The top-level CLR default for `char` remains `character(1)`.

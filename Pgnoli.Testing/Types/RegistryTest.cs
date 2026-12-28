@@ -9,6 +9,27 @@ namespace Pgnoli.Testing.Types;
 
 public class RegistryTest
 {
+    [Test]
+    public void CustomMappingsKeepTheirIdentity()
+    {
+        var registry = new PgTypeRegistry();
+        var labels = new Dictionary<DayOfWeek, string> { [DayOfWeek.Monday] = "mon" };
+        var day = registry.RegisterEnum(51000, labels);
+        labels.Clear();
+        Assert.That(day.Labels[DayOfWeek.Monday], Is.EqualTo("mon"));
+        var domain = registry.RegisterDomain(51001, 51000);
+        var pair = registry.RegisterComposite(51002, 51001, 23);
+        Assert.That(registry.GetDefault(typeof(DayOfWeek)), Is.SameAs(day));
+        Assert.That(domain.BaseType, Is.SameAs(day));
+        Assert.That(domain.DataTypeSize, Is.EqualTo(4));
+        Assert.That(pair.Fields[0], Is.SameAs(domain));
+        Assert.Throws<KeyNotFoundException>(() => registry.RegisterDomain(51003, 99999));
+        Assert.Throws<KeyNotFoundException>(() => registry.RegisterComposite(51003, 99999));
+        Assert.Throws<ArgumentException>(() => registry.RegisterDomain(51002, 23));
+        Assert.Throws<ArgumentException>(() => registry.RegisterEnum(51003,
+            new Dictionary<DayOfWeek, string> { [DayOfWeek.Monday] = "x", [DayOfWeek.Sunday] = "x" }));
+    }
+
     [TestCase(typeof(char), 1042, -1)]
     [TestCase(typeof(uint), 26, 4)]
     [TestCase(typeof(PgMoney), 790, 8)]

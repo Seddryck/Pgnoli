@@ -206,3 +206,11 @@ Try [a product code with value 42](extensions.md#a-private-binary-type)
 to see how a private OID selects a handler.
 
 Next, [inspect the messages carrying these values](concepts.md).
+
+## Application-defined types
+
+Use [caller-supplied registrations](extensions.md#enums-domains-and-composites)
+for enums (CLR enum, size 4), domains (base CLR type and size) and composites
+(ordered `PgComposite`, size -1). The registry does no catalog discovery.
+Composites support the formats common to all fields. These OIDs vary by database
+and do not appear in the built-in matrix.
