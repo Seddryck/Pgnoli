@@ -8,6 +8,8 @@ using Pgnoli.Messages.Frontend.Query;
 
 namespace Pgnoli.Messages;
 
+public enum ProtocolPhase { Initial, Startup, Authentication, Ready, Extended, CopyIn, CopyOut, Terminated }
+
 public enum ProtocolAction
 {
     Ignore, NegotiateSsl, Authenticate, ExecuteQuery, ParseStatement, BindParameters,
@@ -34,9 +36,8 @@ public sealed class ProtocolTransition
 /// <summary>Drive one connection serially. Resolve each dispatched request before receiving the next.</summary>
 public sealed class ProtocolStateMachine : IDisposable
 {
-    private enum Phase { Initial, Startup, Authentication, Ready, Extended, CopyIn, CopyOut, Terminated }
     private readonly ProtocolVersions versions;
-    private Phase phase;
+    private ProtocolPhase phase;
     private Message? pending;
 
     public ProtocolStateMachine() : this(ProtocolVersions.V3_0) { }
@@ -60,6 +61,8 @@ public sealed class ProtocolStateMachine : IDisposable
 
     /// <summary>Apply to FrontendParser before decoding the next challenge reply.</summary>
     public AuthenticationResponse? ExpectedResponse { get; private set; }
+
+    public FrontendDecodeContext DecodeContext => new(phase, ExpectedResponse ?? AuthenticationResponse.Password);
 
     /// <summary>Available from accepted Startup until termination. The machine owns its lifetime.</summary>
     public SessionContext? Session { get; private set; }
@@ -88,29 +91,29 @@ public sealed class ProtocolStateMachine : IDisposable
 
     private ProtocolTransition ReceiveCore(Message message)
     {
-        if (phase == Phase.Terminated)
+        if (phase == ProtocolPhase.Terminated)
             throw new ObjectDisposedException(nameof(ProtocolStateMachine));
         if (message is Terminate)
         {
             Dispose();
             return new(ProtocolAction.Terminate);
         }
-        if (phase == Phase.CopyIn)
+        if (phase == ProtocolPhase.CopyIn)
             return message is Flush or Sync ? new(ProtocolAction.Ignore)
                 : Fail(ErrorResponse.Error("08P01", "Unexpected message during COPY IN").Build());
         if (pending != null)
             throw new InvalidOperationException("Finish the dispatched request before receiving another.");
 
-        return phase is Phase.Ready or Phase.Extended
+        return phase is ProtocolPhase.Ready or ProtocolPhase.Extended
             ? ReceiveCommand(message)
             : ReceiveHandshake(message);
     }
 
     private ProtocolTransition ReceiveHandshake(Message message)
     {
-        if (phase == Phase.Initial && message is SslRequest)
+        if (phase == ProtocolPhase.Initial && message is SslRequest)
             return Dispatch(message, ProtocolAction.NegotiateSsl);
-        if (phase is Phase.Initial or Phase.Startup && message is Startup startup)
+        if (phase is ProtocolPhase.Initial or ProtocolPhase.Startup && message is Startup startup)
         {
             var options = startup.Payload.Options.Keys.Where(name =>
                 name.StartsWith("_pq_.", StringComparison.Ordinal)).ToArray();
@@ -125,7 +128,7 @@ public sealed class ProtocolStateMachine : IDisposable
                 Dispose();
                 return new(ProtocolAction.Terminate, ErrorResponse.Fatal("0A000", ex.Message).Build());
             }
-            phase = Phase.Authentication;
+            phase = ProtocolPhase.Authentication;
             pending = startup;
             if (startup.Payload.Minor == minor && options.Length == 0)
                 return new(ProtocolAction.Authenticate);
@@ -134,7 +137,7 @@ public sealed class ProtocolStateMachine : IDisposable
                 negotiation.WithOption(option);
             return new(ProtocolAction.Authenticate, negotiation.Build());
         }
-        if (phase == Phase.Authentication && (ExpectedResponse, message) is
+        if (phase == ProtocolPhase.Authentication && (ExpectedResponse, message) is
             (AuthenticationResponse.Password, Password) or
             (AuthenticationResponse.GSSResponse, GSSResponse) or
             (AuthenticationResponse.SASLInitialResponse, SASLInitialResponse) or
@@ -166,7 +169,7 @@ public sealed class ProtocolStateMachine : IDisposable
             return Dispatch(message, ProtocolAction.ExecuteQuery);
         }
 
-        phase = Phase.Extended;
+        phase = ProtocolPhase.Extended;
         return ReceiveExtended(message, Session);
     }
 
@@ -217,7 +220,7 @@ public sealed class ProtocolStateMachine : IDisposable
     /// <summary>Request a matching reply during authentication.</summary>
     public ProtocolTransition Challenge(Message challenge)
     {
-        if (phase != Phase.Authentication || pending == null)
+        if (phase != ProtocolPhase.Authentication || pending == null)
             throw new InvalidOperationException("No authentication in progress.");
         ExpectedResponse = challenge switch
         {
@@ -237,7 +240,7 @@ public sealed class ProtocolStateMachine : IDisposable
 
     internal ProtocolTransition CompleteAuthentication(SASLFinal? final, Message[] settings)
     {
-        if (phase != Phase.Authentication || pending == null)
+        if (phase != ProtocolPhase.Authentication || pending == null)
             throw new InvalidOperationException("No authentication in progress.");
         if (final != null && pending is not (SASLInitialResponse or SASLResponse))
             throw new InvalidOperationException("Expected a SASL response.");
@@ -266,11 +269,11 @@ public sealed class ProtocolStateMachine : IDisposable
         switch (pending)
         {
             case SslRequest:
-                phase = Phase.Startup;
+                phase = ProtocolPhase.Startup;
                 return Finish();
             case Startup or Password or GSSResponse or SASLInitialResponse or SASLResponse:
                 return AcceptAuthentication();
-            case Query when phase != Phase.CopyIn && phase != Phase.CopyOut:
+            case Query when phase != ProtocolPhase.CopyIn && phase != ProtocolPhase.CopyOut:
                 return Ready();
             case Parse:
                 return Prepared(Array.Empty<FieldDescription>());
@@ -286,7 +289,7 @@ public sealed class ProtocolStateMachine : IDisposable
                 Session!.Close(close);
                 return Finish(CloseComplete.Create());
             case Describe:
-            case Execute when phase == Phase.Extended:
+            case Execute when phase == ProtocolPhase.Extended:
                 return Finish();
             default:
                 throw new InvalidOperationException("No operation awaiting success.");
@@ -295,7 +298,7 @@ public sealed class ProtocolStateMachine : IDisposable
 
     public ProtocolTransition Suspend()
     {
-        if (pending is not Execute execute || phase != Phase.Extended || execute.Payload.MaxRowCount <= 0)
+        if (pending is not Execute execute || phase != ProtocolPhase.Extended || execute.Payload.MaxRowCount <= 0)
             throw new InvalidOperationException("Expected a row-limited Execute.");
         Session!.SuspendPortal(execute.Payload.Name);
         return Finish(PortalSuspended.Create());
@@ -306,18 +309,18 @@ public sealed class ProtocolStateMachine : IDisposable
     {
         if (direction is not (ProtocolAction.CopyIn or ProtocolAction.CopyOut))
             throw new ArgumentOutOfRangeException(nameof(direction));
-        if (pending is not (Query or Execute) || phase is Phase.CopyIn or Phase.CopyOut)
+        if (pending is not (Query or Execute) || phase is ProtocolPhase.CopyIn or ProtocolPhase.CopyOut)
             throw new InvalidOperationException("Expected Query or Execute.");
-        phase = direction == ProtocolAction.CopyIn ? Phase.CopyIn : Phase.CopyOut;
+        phase = direction == ProtocolAction.CopyIn ? ProtocolPhase.CopyIn : ProtocolPhase.CopyOut;
         return new(direction);
     }
 
     /// <summary>After CopyDone, resume the original operation. Finish it with Succeed or Fail.</summary>
     public ProtocolTransition EndCopy()
     {
-        if (phase is not (Phase.CopyIn or Phase.CopyOut))
+        if (phase is not (ProtocolPhase.CopyIn or ProtocolPhase.CopyOut))
             throw new InvalidOperationException("No COPY in progress.");
-        phase = pending is Query ? Phase.Ready : Phase.Extended;
+        phase = pending is Query ? ProtocolPhase.Ready : ProtocolPhase.Extended;
         return new(pending is Query ? ProtocolAction.ExecuteQuery : ProtocolAction.ExecutePortal);
     }
 
@@ -327,7 +330,7 @@ public sealed class ProtocolStateMachine : IDisposable
         ArgumentNullException.ThrowIfNull(error);
         if (pending == null)
             throw new InvalidOperationException("No operation awaiting failure.");
-        if (phase == Phase.Authentication || pending is SslRequest || error.Payload.Severity is ErrorSeverity.Fatal or ErrorSeverity.Panic)
+        if (phase == ProtocolPhase.Authentication || pending is SslRequest || error.Payload.Severity is ErrorSeverity.Fatal or ErrorSeverity.Panic)
         {
             Dispose();
             return new(ProtocolAction.Terminate, error);
@@ -337,7 +340,7 @@ public sealed class ProtocolStateMachine : IDisposable
 
     private ProtocolTransition ExtendedError(ErrorResponse error)
     {
-        phase = Phase.Extended;
+        phase = ProtocolPhase.Extended;
         Session!.ReportExtendedError();
         return Finish(error);
     }
@@ -346,7 +349,7 @@ public sealed class ProtocolStateMachine : IDisposable
     {
         if (pending is Query && Session!.Status == TransactionStatus.Idle)
             Session.ReportTransaction(TransactionStatus.Idle);
-        phase = Phase.Ready;
+        phase = ProtocolPhase.Ready;
         return Finish(before.Append(Session!.Ready()).ToArray());
     }
 
@@ -358,7 +361,7 @@ public sealed class ProtocolStateMachine : IDisposable
 
     public void Dispose()
     {
-        phase = Phase.Terminated;
+        phase = ProtocolPhase.Terminated;
         ExpectedResponse = null;
         pending = null;
         Session?.Dispose();

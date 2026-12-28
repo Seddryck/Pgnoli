@@ -201,6 +201,12 @@ into `protected override void WritePayload(Pgnoli.Buffer buffer)` and call
 The serializer writes framing and checks consumption. A payload method that
 writes another length will corrupt the frame. See the [complete extension](extensions.md#a-private-message).
 
+The two parsers use [PgMessageRegistry](extensions.md#choosing-a-decoder) to
+choose a decoder after locating the frame boundary. Built-in decoders use
+the bounded span directly. A private decoder receives its own array.
+The frozen registry holds no session or row state. Keep the backend schema
+and frontend decode context on their respective connections.
+
 ## Reusing a row serializer
 
 Create one serializer for an ordered result schema and a set of connection settings. Construct another when field metadata, formats or date style change.
@@ -251,7 +257,7 @@ while (await reader.ReadAsync(token) is { } message)
 {
     if (await dispatcher.DispatchAsync(message, token) == ProtocolAction.Terminate)
         break;
-    reader.ExpectedResponse = dispatcher.ExpectedResponse ?? AuthenticationResponse.Password;
+    reader.Context = dispatcher.DecodeContext;
 }
 ```
 

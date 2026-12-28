@@ -1,6 +1,7 @@
 using NUnit.Framework;
 // sample:extension-imports
 using Pgnoli.Messages;
+using Pgnoli.Messages.Frontend;
 using Pgnoli.Messages.Backend.Query;
 using Pgnoli.Options.DateStyles;
 using Pgnoli.Types;
@@ -19,10 +20,14 @@ public class ExtensionTest
         // sample:send-marker
         var sent = Marker.Create(42).GetBytes();
         var input = Convert.FromHexString("7E000000080000002A");
-        var received = Marker.Decode(input);
+        var registry = new PgMessageRegistry();
+        registry.RegisterFrontend<Marker>('~', Marker.Decode);
+        var parser = new FrontendParser(registry);
+        var received = (Marker)parser.Parse(input, 0, out var consumed);
         Console.WriteLine($"{Convert.ToHexString(sent)} = {received.Number}");
         // end-sample
 
+        Assert.That(consumed, Is.EqualTo(9));
         Assert.That(sent, Is.EqualTo(input));
         Assert.That(received.Number, Is.EqualTo(42));
         Assert.That(received.Read(), Is.EqualTo(9));

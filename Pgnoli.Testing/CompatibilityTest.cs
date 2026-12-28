@@ -116,11 +116,15 @@ public sealed class CompatibilityTest : IMessageContext
         var concrete = typeof(Message).Assembly.GetExportedTypes()
             .Where(t => !t.IsAbstract && typeof(Message).IsAssignableFrom(t));
         Assert.That(frames.Select(f => f.Value.GetType()), Is.EquivalentTo(concrete));
+        var inventory = PgMessageRegistry.BuiltIns.ToDictionary(entry => entry.MessageType);
+        Assert.That(inventory.Keys, Is.EquivalentTo(concrete));
         var result = new List<object>();
         foreach (var (value, hex) in frames)
         {
             var type = value.GetType();
-            var direction = type.Namespace!.Split('.')[2];
+            var registration = inventory[type];
+            var direction = registration.Direction.ToString();
+            Assert.That(direction, Is.EqualTo(type.Namespace!.Split('.')[2]));
             var bytes = Convert.FromHexString(hex);
             Assert.That(MessageSerializer.Serialize(value), Is.EqualTo(bytes), type.Name);
             var parser = new FrontendParser
@@ -147,9 +151,15 @@ public sealed class CompatibilityTest : IMessageContext
                 Assert.That(MessageSerializer.Serialize(snapshot!), Is.EqualTo(bytes));
             }
 
-            string code = value is CodeMessage tagged ? tagged.MessageType.ToString() : hex.Substring(8, 8);
+            Assert.That(registration.Tag, Is.EqualTo((value as CodeMessage)?.MessageType));
+            if (registration.Discriminator is int discriminator)
+                Assert.That(discriminator, Is.EqualTo(System.Buffers.Binary.BinaryPrimitives.ReadInt32BigEndian(
+                    bytes.AsSpan(registration.Tag.HasValue ? 5 : 4))));
+            if (registration.Tag == 'p')
+                Assert.That(registration.Response, Is.EqualTo(parser.ExpectedResponse));
+            string code = registration.Tag?.ToString() ?? registration.Discriminator!.Value.ToString("X8");
             if (code == "R")
-                code += "/" + bytes[8];
+                code += "/" + registration.Discriminator;
             result.Add(new { name = type.Name, symbol = type.FullName, direction, code, hex,
                 parse = "public",
                 write = "public", evidence = "wire fixture" });

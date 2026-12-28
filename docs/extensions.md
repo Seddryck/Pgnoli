@@ -8,24 +8,64 @@ API available to a consuming application.
 Suppose both peers agree to a diagnostic marker with tag `~`, length 8 and
 one big-endian Int32. This tag is only an example. Check the PostgreSQL message definitions
 for collisions in the relevant direction and phase. Negotiate the extension
-outside the standard exchange. For an opted-in peer, have the host inspect
-the tag at a [frame boundary](concepts.md), buffer the complete bounded frame
-and route that tag to Marker.Decode. Otherwise use FrontendParser.
+outside the standard exchange. Only select the configured parser after
+both peers opt in. Keep using the default parser for other peers.
 
 {{sample:extension-imports send-marker marker}}
 
-Expect `7E000000080000002A = 42`. CodeMessage checks the tag. The serializer
-owns the length. The override writes just the payload to the supplied buffer.
-Decode checks that the input contains exactly one frame. A wrong tag, a
-truncated frame and passing this extension to the standard parser all throw.
+Expect `7E000000080000002A = 42`. If you previously inspected each tag
+before calling `FrontendParser`, remove that branch. Register the existing
+`Marker.Decode` method and send the whole input through the configured
+parser. Advance by `consumed` to read the next message.
+
+The parser waits for one complete frame and passes an owned byte array,
+including the tag and length, to the private decoder. Return the registered
+type for exactly those bytes. The message's `ReadPayload` consumes the payload
+and `WritePayload` writes only that payload. A decoder that returns null,
+changes the frame or reports an inconsistent length fails parsing.
+
+### Choosing a decoder
+
+Configure a `PgMessageRegistry` before constructing a parser. The first parser
+freezes it. Share that registry only with connections using the same private
+agreement. Use a separate parser per connection and thread-safe decoder
+callbacks. Adding a registration to a frozen registry throws
+`InvalidOperationException`. Duplicate and overlapping selectors throw
+`ArgumentException`.
+
+- For client messages use `RegisterFrontend`. A private tag may have distinct
+  decoders for different phases, for example
+  `registry.RegisterFrontend<Marker>('~', Marker.Decode, ProtocolPhase.Ready)`.
+  A registration covering every phase would overlap these.
+- For server messages pass the registry to `new BackendParser(session, registry)`.
+  Opposite directions may use the same tag. To extend authentication, use
+  `registry.RegisterBackend<CustomAuthentication>('R', 1001, CustomAuthentication.Decode)`.
+  The discriminator is the first big-endian Int32 in the payload.
+- For an untagged request use
+  `registry.RegisterStartup<CustomStartup>(12345678, CustomStartup.Decode)`.
+  Exact request codes take precedence over the version fallback. Standard
+  request codes and the 3.x version range are reserved.
+
+For a custom loop set `parser.Context = dispatcher.DecodeContext` before
+each read. This carries the protocol phase and the expected response to
+the outstanding challenge, including the interpretation of frontend `p`.
+The state machine exposes the same `DecodeContext` for direct use.
+In Pgnoli.Server pass the registry to `new FrontendMessageReader(input, registry)`
+or set `PgTransportOptions.Messages` for the stream overload.
+`PgConnection.RunAsync` updates the reader after each dispatch.
+
+Registration selects a decoder. It cannot grant permission to execute a
+message or change the protocol state machine. A host supporting private
+operations must handle them in its own loop after checking the negotiated
+extension and current state. The standard dispatcher rejects unexpected
+messages. See the [consumer tests](https://github.com/Seddryck/Pgnoli/blob/main/Pgnoli.ConsumerTests/MessageRegistryTest.cs).
 
 ### Contributing built-in dispatch
 
-Applications cannot add parser registrations at runtime. To propose a standard
-message, add its implementation in Pgnoli/Messages, wire its tag and discriminator
-into [FrontendParser.DecodeFrame](https://github.com/Seddryck/Pgnoli/blob/main/Pgnoli/Messages/Frontend/FrontendParser.cs)
-or [BackendParser.DecodeFrame](https://github.com/Seddryck/Pgnoli/blob/main/Pgnoli/Messages/Backend/BackendParser.cs)
-and add [dispatch and independent frame tests](https://github.com/Seddryck/Pgnoli/blob/main/Pgnoli.Testing/CompatibilityTest.cs).
+Add standard messages to [the built-in registry](https://github.com/Seddryck/Pgnoli/blob/main/Pgnoli/Messages/PgMessageRegistry.BuiltIns.cs)
+and add [independent wire fixtures](https://github.com/Seddryck/Pgnoli/blob/main/Pgnoli.Testing/CompatibilityTest.cs).
+The read-only `PgMessageRegistry.BuiltIns` inventory excludes private registrations.
+
 Use `dotnet test Pgnoli.Testing -f net8.0 --filter "FullyQualifiedName~CompatibilityTest|FullyQualifiedName~FramingTest"`.
 
 ## A private binary type
