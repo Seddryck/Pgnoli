@@ -9,6 +9,27 @@ namespace Pgnoli.Testing.Types;
 
 public class RegistryTest
 {
+    [Test]
+    public void CustomMappingsKeepTheirIdentity()
+    {
+        var registry = new PgTypeRegistry();
+        var labels = new Dictionary<DayOfWeek, string> { [DayOfWeek.Monday] = "mon" };
+        var day = registry.RegisterEnum(51000, labels);
+        labels.Clear();
+        Assert.That(day.Labels[DayOfWeek.Monday], Is.EqualTo("mon"));
+        var domain = registry.RegisterDomain(51001, 51000);
+        var pair = registry.RegisterComposite(51002, 51001, 23);
+        Assert.That(registry.GetDefault(typeof(DayOfWeek)), Is.SameAs(day));
+        Assert.That(domain.BaseType, Is.SameAs(day));
+        Assert.That(domain.DataTypeSize, Is.EqualTo(4));
+        Assert.That(pair.Fields[0], Is.SameAs(domain));
+        Assert.Throws<KeyNotFoundException>(() => registry.RegisterDomain(51003, 99999));
+        Assert.Throws<KeyNotFoundException>(() => registry.RegisterComposite(51003, 99999));
+        Assert.Throws<ArgumentException>(() => registry.RegisterDomain(51002, 23));
+        Assert.Throws<ArgumentException>(() => registry.RegisterEnum(51003,
+            new Dictionary<DayOfWeek, string> { [DayOfWeek.Monday] = "x", [DayOfWeek.Sunday] = "x" }));
+    }
+
     [TestCase(typeof(char), 1042, -1)]
     [TestCase(typeof(uint), 26, 4)]
     [TestCase(typeof(PgMoney), 790, 8)]
@@ -18,6 +39,8 @@ public class RegistryTest
     [TestCase(typeof(byte[]), 17, -1)]
     [TestCase(typeof(PgJson), 114, -1)]
     [TestCase(typeof(PgJsonb), 3802, -1)]
+    [TestCase(typeof(PgTsVector), 3614, -1)]
+    [TestCase(typeof(PgTsQuery), 3615, -1)]
     [TestCase(typeof(PgJsonPath), 4072, -1)]
     [TestCase(typeof(PgXml), 142, -1)]
     [TestCase(typeof(PgBit), 1560, -1)]
@@ -60,6 +83,8 @@ public class RegistryTest
     [TestCase(1043, -1, -1)]
     [TestCase(1184, 8, -1)]
     [TestCase(1266, 12, -1)]
+    [TestCase(3614, -1, -1)]
+    [TestCase(3615, -1, -1)]
     [TestCase(4072, -1, -1)]
     [TestCase(2950, 16, -1)]
     public void BuiltInMetadataAndUnsupportedFormat(int oid, short size, int modifier)
@@ -91,7 +116,7 @@ public class RegistryTest
     public void EveryBuiltInSupportsItsAdvertisedFormats()
     {
         var factory = new TypeHandlerFactory(new IsoYMD());
-        foreach (var oid in new[] { 16, 18, 20, 21, 23, 25, 700, 701, 1042, 1043, 1082, 1083, 1114, 1184, 1186, 1266, 1700, 2950, 17, 19, 114, 142, 3802, 4072, 1560, 1562, 650, 774, 829, 869,
+        foreach (var oid in new[] { 16, 18, 20, 21, 23, 25, 700, 701, 1042, 1043, 1082, 1083, 1114, 1184, 1186, 1266, 1700, 2950, 17, 19, 114, 142, 3802, 4072, 3614, 3615, 1560, 1562, 650, 774, 829, 869,
             790, 26, 24, 2202, 2203, 2204, 2205, 2206, 3734, 3769, 4089, 4096, 4191,
             600, 601, 602, 603, 604, 628, 718,
             3904, 4451, 3906, 4532, 3908, 4533, 3910, 4534, 3912, 4535, 3926, 4536,

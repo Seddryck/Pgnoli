@@ -26,6 +26,24 @@ public sealed class CompatibilityTest : IMessageContext
     public FieldDescription[] FieldDescriptions { get; } = { FieldDescription.Int("n", EncodingFormat.Text) };
     public TypeHandlerFactory TypeHandlerFactory { get; } = new(new IsoYMD());
 
+    [Test]
+    public void ApplicationOidsStayLocalToTheRegistry()
+    {
+        var local = new PgTypeRegistry();
+        local.RegisterEnum(51010, new Dictionary<DayOfWeek, string> { [DayOfWeek.Monday] = "mon" });
+        local.RegisterDomain(51011, 51010);
+        var type = local.RegisterComposite(51012, 51011);
+        foreach (var format in new[] { EncodingFormat.Text, EncodingFormat.Binary })
+        {
+            var field = new FieldDescription("v", 0, 0, type, format);
+            Assert.Throws<KeyNotFoundException>(() => TypeHandlerFactory.Instantiate(field));
+            var rows = new DataRowSerializer(new[] { field }, new TypeHandlerFactory(new IsoYMD(), local));
+            var bytes = rows.Build(new PgComposite(51012, DayOfWeek.Monday)).GetBytes();
+            var value = (PgComposite)rows.Read(bytes).Payload.Values.Single()!;
+            Assert.That(value.Values.Single(), Is.EqualTo(DayOfWeek.Monday));
+        }
+    }
+
     // Complete, independent frames.
     private IEnumerable<(Message Value, string Hex)> Frames()
     {
@@ -203,9 +221,33 @@ public sealed class CompatibilityTest : IMessageContext
         [4535] = ("datemultirange", new PgMultirange(1082, new[] { new PgRange(1082, new DateOnly(2000, 1, 1), null) }), "Explicit range OID 3912. No merging."),
         [3926] = ("int8range", new PgRange(20, 1L, null), "Explicit subtype OID 20. No normalization."),
         [4536] = ("int8multirange", new PgMultirange(20, new[] { new PgRange(20, 1L, null) }), "Explicit range OID 3926. No merging."),
+        [3614] = ("tsvector", new PgTsVector(new PgTsLexeme("cat", new PgTsPosition(2, 'A'))),
+            "Sorted unique lexemes. Up to 256 increasing positions per lexeme."),
+        [3615] = ("tsquery", new PgTsQuery(new PgTsQuery.Term("cat", PgTsWeights.A, true)),
+            "Structured query trees up to 256 levels. No dictionary processing or execution."),
         [4072] = ("jsonpath", new PgJsonPath("$.items[*]"), "Binary version 1. Rejects blank text and NUL. No syntax checking or evaluation."),
         [3802] = ("jsonb", new PgJsonb("{\"n\":42}"), "Binary version 1"),
     };
+
+    private static void AssertDecoded(object sample, object? decoded, int oid, EncodingFormat format)
+    {
+        if (sample is PgTsVector vector)
+        {
+            var actual = (PgTsVector)decoded!;
+            Assert.That(actual.Lexemes.Select(l => l.Text), Is.EqualTo(vector.Lexemes.Select(l => l.Text)));
+            Assert.That(actual.Lexemes.Select(l => l.Positions), Is.EqualTo(vector.Lexemes.Select(l => l.Positions)));
+        }
+        else if (sample is PgArray expected)
+        {
+            var actual = (PgArray)decoded!;
+            Assert.That(actual.ElementOid, Is.EqualTo(expected.ElementOid));
+            Assert.That(actual.Dimensions, Is.EqualTo(expected.Dimensions));
+            Assert.That(actual.LowerBounds, Is.EqualTo(expected.LowerBounds));
+            Assert.That(actual.Values, Is.EqualTo(expected.Values), $"{oid} {format}");
+        }
+        else
+            Assert.That(decoded, Is.EqualTo(sample), $"{oid} {format}");
+    }
 
     private object ProbeType(PgTypeRegistry.Mapping mapping)
     {
@@ -234,16 +276,7 @@ public sealed class CompatibilityTest : IMessageContext
             var rows = new DataRowSerializer(new[] { field }, TypeHandlerFactory);
             var bytes = rows.Build(sample).GetBytes();
             var decoded = rows.Read(bytes).Payload.Values.Single();
-            if (sample is PgArray expected)
-            {
-                var actual = (PgArray)decoded!;
-                Assert.That(actual.ElementOid, Is.EqualTo(expected.ElementOid));
-                Assert.That(actual.Dimensions, Is.EqualTo(expected.Dimensions));
-                Assert.That(actual.LowerBounds, Is.EqualTo(expected.LowerBounds));
-                Assert.That(actual.Values, Is.EqualTo(expected.Values), $"{oid} {format}");
-            }
-            else
-                Assert.That(decoded, Is.EqualTo(sample), $"{oid} {format}");
+            AssertDecoded(sample, decoded, oid, format);
             if (oid == 1186)
             {
                 var duration = new DataRowSerializer(new[] { FieldDescription.Interval("v", format) }, TypeHandlerFactory);
