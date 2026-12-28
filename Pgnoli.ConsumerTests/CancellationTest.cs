@@ -12,10 +12,13 @@ public class CancellationTest
 {
     private sealed class Sink : IMessageOutput
     {
+        public Action? OnWrite { get; set; }
         public List<Message> Frames { get; } = new();
         public ValueTask WriteAsync(Message message, CancellationToken token)
         {
             Frames.Add(message);
+            OnWrite?.Invoke();
+            token.ThrowIfCancellationRequested();
             return default;
         }
         public ValueTask FlushAsync(CancellationToken token) => default;
@@ -35,6 +38,57 @@ public class CancellationTest
             Active = token;
             await Task.Delay(Timeout.Infinite, token);
             return QueryResult.Complete();
+        }
+    }
+
+    private sealed class StreamCommand : SimpleQueryHandler
+    {
+        public Action? BeforeWrite { get; init; }
+
+        public override ValueTask<QueryResult> ExecuteAsync(SessionContext session, Query query, CancellationToken token)
+            => new(QueryResult.Stream(async (output, ct) =>
+            {
+                using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                BeforeWrite?.Invoke();
+                await output.WriteAsync(CommandComplete.Select(1).Build(), linked.Token);
+                return QueryResult.Complete();
+            }));
+    }
+
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task LinkedCancellationOnlyRecoversBeforeTransportWrite(bool duringWrite)
+    {
+        var registry = new QueryCancellationRegistry();
+        var sink = new Sink();
+        void Cancel()
+        {
+            var key = sink.Frames.OfType<BackendKeyData>().Single().Payload;
+            registry.Cancel(CancelRequest.Create(key.ProcessId, key.SecretKey));
+        }
+
+        var handler = new StreamCommand { BeforeWrite = duringWrite ? null : Cancel };
+        using var dispatcher = new MessageDispatcher(sink, authentication: new Login(), simple: handler)
+            { Cancellations = registry };
+        await dispatcher.DispatchAsync(Startup.Message("u", "d").Build());
+        int startupCount = sink.Frames.Count;
+        var query = Query.Create("select 1");
+
+        if (duringWrite)
+        {
+            // The sink has already accepted the frame when cancellation interrupts its flush.
+            sink.OnWrite = Cancel;
+            Assert.CatchAsync<OperationCanceledException>(async () => await dispatcher.DispatchAsync(query));
+            Assert.That(dispatcher.Session, Is.Null);
+            Assert.That(sink.Frames.Skip(startupCount).Single(), Is.TypeOf<CommandComplete>());
+        }
+        else
+        {
+            await dispatcher.DispatchAsync(query);
+            Assert.That(dispatcher.Session, Is.Not.Null);
+            Assert.That(sink.Frames[startupCount], Is.TypeOf<ErrorResponse>());
+            Assert.That(((ErrorResponse)sink.Frames[startupCount]).Payload.SqlState, Is.EqualTo("57014"));
+            Assert.That(sink.Frames.Last(), Is.TypeOf<ReadyForQuery>());
         }
     }
 
