@@ -9,7 +9,7 @@ public sealed class QueryOutput
 {
     private readonly IMessageOutput sink;
     private readonly CancellationToken cancellation, connection;
-    private bool available = true;
+    internal bool WriteIncomplete { get; private set; }
     private bool closed;
 
     public SessionContext Session { get; }
@@ -21,22 +21,22 @@ public sealed class QueryOutput
     /// <summary>Await each write. Return extended command tags and all errors with the final QueryResult.</summary>
     public async ValueTask WriteAsync(Message frame, CancellationToken token = default)
     {
-        if (closed || !available)
+        if (closed || WriteIncomplete)
             throw new InvalidOperationException("The query output is closed or busy.");
-        available = false;
         cancellation.ThrowIfCancellationRequested();
         if (frame is not DataRow && (Execute != null || frame is not (RowDescription or CommandComplete or EmptyQueryResponse)))
             throw new InvalidOperationException("Unexpected streaming result frame.");
-        // A query cancel may stop before a frame, never halfway through a transport write.
+        // Once the sink starts, only a successful return proves the frame finished.
+        WriteIncomplete = true;
         await sink.WriteAsync(frame, token == default || token == cancellation ? connection : token);
-        available = true;
+        WriteIncomplete = false;
     }
 
     internal void Close() => closed = true;
 
     internal void CheckCompleted()
     {
-        if (!available)
+        if (WriteIncomplete)
             throw new InvalidOperationException("A streaming write failed or is still pending.");
     }
 }

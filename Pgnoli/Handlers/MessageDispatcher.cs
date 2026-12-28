@@ -199,6 +199,7 @@ public sealed class MessageDispatcher : IDisposable
         var operation = registration?.Begin(connection);
         var token = operation?.Token ?? connection;
         var execute = request as Execute;
+        QueryOutput? stream = null;
         QueryResult result;
         try
         {
@@ -208,7 +209,7 @@ public sealed class MessageDispatcher : IDisposable
             token.ThrowIfCancellationRequested();
             if (result.Producer != null)
             {
-                var stream = new QueryOutput(Session!, execute, output, token, connection);
+                stream = new QueryOutput(Session!, execute, output, token, connection);
                 try { result = await result.Producer(stream, token); }
                 finally { stream.Close(); }
                 stream.CheckCompleted();
@@ -217,7 +218,8 @@ public sealed class MessageDispatcher : IDisposable
             }
             token.ThrowIfCancellationRequested();
         }
-        catch (OperationCanceledException) when (token.IsCancellationRequested && !connection.IsCancellationRequested)
+        catch (OperationCanceledException) when (token.IsCancellationRequested &&
+            !connection.IsCancellationRequested && stream?.WriteIncomplete != true)
         {
             return protocol.Fail(ErrorResponse.Error("57014", "canceling statement due to user request").Build());
         }

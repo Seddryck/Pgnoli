@@ -151,7 +151,10 @@ Observe the handler token in Query, Execute and streaming producers. Stop
 remaining work when it is cancelled. Report transaction changes before
 propagating cancellation. The dispatcher sends SQLSTATE 57014 on the original
 connection. Simple queries get immediate readiness. Extended queries wait for
-Sync. The connection token still controls shutdown and transport writes.
+Sync. This recovery requires every started output write to have completed
+successfully. If cancellation interrupts a write, the dispatcher propagates
+the exception and disposes the session. Close the transport because the peer
+may already have received part of the frame.
 COPY adapters use the connection token. See the [Npgsql cancellation test](https://github.com/Seddryck/Pgnoli/blob/main/Pgnoli.InteropTests/CancellationTests.cs).
 
 Choose `ProtocolVersions.V3_0` (default), `V3_2` or `Both` on the state
