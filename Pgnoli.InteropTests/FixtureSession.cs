@@ -44,7 +44,7 @@ internal sealed class FixtureSession : IDisposable
             "select * from samples" or "select * from samples where false" or "select * from samples where id >= $1"
                 => RowDescription.Message.With<int>("id", Format(0)).With<string>("label", Format(1))
                     .With<decimal>("amount", Format(2)).Build(),
-            "select 42" or "select 1/$1" => RowDescription.Message.With<int>("answer", Format(0)).Build(),
+            "select 42" or "select 43" or "select 1/$1" => RowDescription.Message.With<int>("answer", Format(0)).Build(),
             _ => null
         };
     }
@@ -152,6 +152,9 @@ internal sealed class FixtureSession : IDisposable
                     if (Session.Status == TransactionStatus.InTransaction)
                         Session.ReportTransaction(TransactionStatus.FailedTransaction);
                     await response.ErrorAsync("22012", "division by zero", ct);
+                    return;
+                case "select 43":
+                    await response.WriteScalarAsync("answer", 43, ct);
                     return;
                 case "select 42":
                     await response.WriteScalarAsync("answer", 42, ct);

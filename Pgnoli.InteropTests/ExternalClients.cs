@@ -63,7 +63,7 @@ public partial class ClientTests
         Assert.That(result.Error, Does.Match(@"ERROR:\s+25P02: current transaction is aborted"));
     }, "simple", "Text,Text,Text");
 
-    private static async Task<(string Output, string Error)> Run(string program, string[] arguments,
+    internal static async Task<(string Output, string Error)> Run(string program, string[] arguments,
         CancellationToken token, string? input = null)
     {
         var start = new ProcessStartInfo(program)

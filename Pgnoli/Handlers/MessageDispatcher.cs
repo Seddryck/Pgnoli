@@ -74,8 +74,7 @@ public sealed class MessageDispatcher : IDisposable
 
     private bool ShouldFlush(ProtocolTransition step)
         => step.Action == ProtocolAction.Flush || ExpectedResponse != null ||
-            step.Frames.FirstOrDefault() is ErrorResponse { Payload.SqlState: "57014" } ||
-            step.Frames.LastOrDefault() is ReadyForQuery ||
+            step.IsError || step.Frames.LastOrDefault() is ReadyForQuery ||
             (step.Action == ProtocolAction.Terminate && step.Frames.Count > 0);
 
     private async ValueTask<ProtocolAction> RunAsync(Message? request, QueryResult? copy, CancellationToken token)

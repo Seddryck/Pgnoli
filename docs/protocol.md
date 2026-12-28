@@ -168,6 +168,18 @@ before Sync. ReadyForQuery carries `I` for idle, `T` for an active transaction
 or `E` for a failed transaction. Sync clears the discard flag. Only the host
 can report that a failed transaction has ended.
 
+### Pipelined extended queries
+
+A client can queue several Parse, Bind and Execute sequences before Sync.
+The dispatcher processes them in order. A Flush makes buffered output
+readable without ending the group. Each Sync produces one ReadyForQuery.
+
+For example, queue A, B and C, then Sync, D and another Sync in one write.
+If B fails, the dispatcher flushes A's results and B's ErrorResponse.
+It skips C and sends readiness at the first Sync. D can then run and
+the second Sync reports readiness again. In an explicit transaction, a
+failed status persists across Sync until the host reports rollback.
+
 ### Two statements, one ready frame
 
 This in-memory host writes two completions for the first Query. In the
@@ -203,7 +215,7 @@ The dispatcher and all four handlers ship in Pgnoli.
 
 1. Supply an `IMessageOutput` that writes each message and flushes on request.
    Await `DispatchAsync` before parsing the next frame. Stop on `ProtocolAction.Terminate`.
-   The dispatcher flushes challenges, readiness, terminal errors and explicit Flush requests.
+   The dispatcher flushes challenges, readiness, errors and explicit Flush requests.
    On a hook or output exception, close the connection. Some bytes may already have been sent.
 2. Override `StartupHandler.StartAsync` for startup policy. Handle SSL in the transport
    or implement `NegotiateSslAsync` to send the raw response and finish negotiation.

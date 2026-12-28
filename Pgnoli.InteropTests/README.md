@@ -37,6 +37,7 @@ reusing the same connection for SELECT 42.
 | Parameterized Parse, Bind and Execute | Yes | `\bind` | Prepared twice | Yes |
 | Text rows, Unicode, NULL, empty string and exact decimals | Yes | Yes | Yes | Yes |
 | Binary results | All columns | Unsupported by psql | Integer and decimal on reuse | All columns |
+| Three extended queries per Sync, middle error and connection reuse | NpgsqlBatch | — | — | Pipeline mode |
 | Empty result | Extended | Simple | Simple | Simple |
 | BEGIN, COMMIT, BEGIN, ROLLBACK and ready states | Yes | Yes | Yes | Yes |
 | ERROR 22012, Sync, ready and successful SELECT 42 | Yes | Yes | Yes | Yes |
@@ -47,6 +48,14 @@ After an error inside a transaction, Sync restores extended query processing
 while ReadyForQuery still reports a failed transaction (`E`). The next query
 fails until the client ends the transaction. An error outside a transaction
 leaves the connection idle (`I`).
+
+The pipeline tests send three groups on one connection. NpgsqlBatch sends
+one Sync per batch with its default error barriers disabled. A standalone
+retry sends the third Sync. Psycopg calls `pipeline.sync()` after the
+successful group and the failing group. Leaving the pipeline sends the
+third Sync for the retry. Both traces show the third Execute of the failed
+group reaching the server without reaching the execution handler. The
+first result survives, the error is 22012 and the retry returns 43.
 
 Npgsql disables catalog loading and requests unknown result types for its text
 read. pgJDBC uses `extendedForPrepared` and assumes the fixture server version

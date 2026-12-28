@@ -259,6 +259,21 @@ public sealed class CompatibilityTest : IMessageContext
     }
 
     [Test]
+    public void ExtendedErrorIsReadableBeforeSyncAndLeavesReadinessForNextRead()
+    {
+        var parser = new BackendParser(this);
+        var error = Convert.FromHexString("4500000016534552524F5200433232303132004D780000");
+        var failed = Convert.FromHexString("5A0000000545");
+        Assert.That(parser.TryParse(error, out var message, out int used), Is.True);
+        Assert.That(((ErrorResponse)message!).Payload.SqlState, Is.EqualTo("22012"));
+        Assert.That(used, Is.EqualTo(error.Length));
+
+        var queued = error.Concat(failed).ToArray();
+        Assert.That(parser.Parse(queued, 0, out int offset), Is.TypeOf<ErrorResponse>());
+        Assert.That(parser.Parse(queued, offset, out _).GetBytes(), Is.EqualTo(failed));
+    }
+
+    [Test]
     public void EmptySelectRetainsItsCount()
     {
         var bytes = Convert.FromHexString("430000000D53454C454354203000");
