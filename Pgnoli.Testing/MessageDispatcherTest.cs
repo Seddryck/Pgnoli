@@ -216,7 +216,7 @@ public class MessageDispatcherTest
         await dispatcher.DispatchAsync(Close.UnnamedPortal.Build());
         await dispatcher.DispatchAsync(Sync.Create());
         Assert.That(sink.Frames, Is.EqualTo(new[] { OkFrame, Idle, "flush", "3100000004", "74000000060000",
-            "6E00000004", "3200000004", "7300000004", "flush", Done, Error, Idle, "flush",
+            "6E00000004", "3200000004", "7300000004", "flush", Done, Error, "flush", Idle, "flush",
             "3200000004", Done, "3300000004", Idle, "flush" }));
     }
 

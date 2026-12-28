@@ -399,7 +399,9 @@ See the [results exchange](results.md).
 
 {{message:Backend E ErrorResponse Errors}}
 
-Report failure in place of completion. Return to idle after simple query recovery or wait for Sync in extended flow.
+Report failure in place of completion. The dispatcher flushes the error immediately.
+For simple queries it includes readiness. For extended queries it discards
+work until Sync and then reports the current transaction state.
 
 **Payload**  Each field has a one-byte key and string. S severity, C SQLSTATE,
 M message, optional extra fields, final zero. The writer emits uppercase severity
